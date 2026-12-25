@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+
+os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
 import torch
 from huggingface_hub import login
 from transformers import AutoModel
@@ -150,7 +152,12 @@ def main() -> None:
 
     torch.set_num_threads(os.cpu_count() or 4)
     print(f"Loading {REPO} on CPU ({torch.get_num_threads()} threads)...")
-    model = AutoModel.from_pretrained(REPO, trust_remote_code=True, token=token)
+    model = AutoModel.from_pretrained(
+        REPO,
+        trust_remote_code=True,
+        token=token,
+        low_cpu_mem_usage=False,
+    )
 
     lead_in, scene_gap, outro_tail = 0.35, 0.42, 1.15
     parts = [np.zeros(round(lead_in * SAMPLE_RATE), dtype=np.float32)]
