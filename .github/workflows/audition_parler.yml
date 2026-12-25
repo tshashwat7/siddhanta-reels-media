@@ -46,6 +46,12 @@ jobs:
             soundfile "sentencepiece==0.2.0" huggingface_hub "git+https://github.com/huggingface/parler-tts.git"
           python -c "import torch, torchaudio, parler_tts, google.protobuf; from sentencepiece import sentencepiece_model_pb2; print('Env OK | torch:', torch.__version__, '| protobuf:', google.protobuf.__version__)"
           
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
+          
       - name: Synthesize audition MP3
         run: |
           TANPURA_ARG=""
