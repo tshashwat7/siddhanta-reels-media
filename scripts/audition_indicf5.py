@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""CPU audition script for ai4bharat/IndicF5 (MIT, flow-matching human-like Hindi TTS)."""
+"""CPU audition script for ai4bharat/IndicF5 with configurable nfe_step and live logging."""
 import argparse
+import inspect
 import os
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 import wave
 from pathlib import Path
@@ -14,6 +16,7 @@ import soundfile as sf
 
 os.environ.setdefault("TORCH_COMPILE_DISABLE", "1")
 import torch
+from f5_tts.infer.utils_infer import infer_process, preprocess_ref_audio_text
 from huggingface_hub import login
 from transformers import AutoModel
 
@@ -36,7 +39,6 @@ HINDI_NUMS = [
     "इक्यावन", "बावन", "तिरपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "उनसठ",
 ]
 
-# 6 smooth scene chunks (sweet spot for IndicF5 natural breath & zero choppy splicing)
 DEFAULT_SCENES = [
     (
         "intro",
@@ -100,7 +102,7 @@ def trim_and_soften(pcm: np.ndarray, sr: int = SAMPLE_RATE, thresh: float = 0.00
 
 
 def prepare_reference(ref_audio: Path | None, ref_text_file: Path | None, work: Path) -> tuple[Path, str]:
-    """Normalize custom reference audio to 24kHz mono WAV (<=12s) or download AI4Bharat sample."""
+    """Normalize custom reference audio to 24kHz mono WAV (up to 12s) or download AI4Bharat sample."""
     raw_ref = None
     if ref_audio and ref_audio.exists():
         raw_ref = ref_audio
@@ -125,11 +127,11 @@ def prepare_reference(ref_audio: Path | None, ref_text_file: Path | None, work: 
             ],
             check=True,
         )
-        print(f"Using custom reference voice: {raw_ref}")
+        print(f"Using custom reference voice: {raw_ref}", flush=True)
         return norm_wav, ref_text
 
     sample_wav = work / "fallback_sample.wav"
-    print("No custom assets/ref_voice.* + assets/ref_text.txt found; downloading AI4Bharat sample...")
+    print("No custom assets/ref_voice.* + assets/ref_text.txt found; downloading AI4Bharat sample...", flush=True)
     urllib.request.urlretrieve(FALLBACK_REF_URL, str(sample_wav))
     return sample_wav, FALLBACK_REF_TEXT
 
@@ -139,6 +141,7 @@ def main() -> None:
     parser.add_argument("--ref-audio", type=Path, default=Path("assets/ref_voice.wav"))
     parser.add_argument("--ref-text", type=Path, default=Path("assets/ref_text.txt"))
     parser.add_argument("--tempo", type=float, default=1.03, help="Slight Reel pace lift (1.00 = raw)")
+    parser.add_argument("--nfe-step", type=int, default=16, help="Flow-matching steps (16=fast CPU, 32=max)")
     parser.add_argument("--tanpura", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=Path("out/audition_IndicF5.mp3"))
     args = parser.parse_args()
@@ -151,13 +154,15 @@ def main() -> None:
     login(token=token, add_to_git_credential=False)
 
     torch.set_num_threads(os.cpu_count() or 4)
-    print(f"Loading {REPO} on CPU ({torch.get_num_threads()} threads)...")
+    t_load = time.perf_counter()
+    print(f"Loading {REPO} on CPU ({torch.get_num_threads()} threads, nfe_step={args.nfe_step})...", flush=True)
     model = AutoModel.from_pretrained(
         REPO,
         trust_remote_code=True,
         token=token,
         low_cpu_mem_usage=False,
     )
+    print(f"Model ready in {time.perf_counter() - t_load:.1f}s", flush=True)
 
     lead_in, scene_gap, outro_tail = 0.35, 0.42, 1.15
     parts = [np.zeros(round(lead_in * SAMPLE_RATE), dtype=np.float32)]
@@ -166,37 +171,68 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
         ref_wav, ref_text = prepare_reference(args.ref_audio, args.ref_text, work)
-        print(f"Reference transcript: {ref_text}")
+        print(f"Reference transcript: {ref_text}", flush=True)
+
+        use_direct_infer = hasattr(model, "ema_model") and hasattr(model, "vocoder")
+        if use_direct_infer:
+            prep_params = inspect.signature(preprocess_ref_audio_text).parameters
+            prep_kwargs = {"device": "cpu"} if "device" in prep_params else {}
+            proc_ref_audio, proc_ref_text = preprocess_ref_audio_text(str(ref_wav), ref_text, **prep_kwargs)
+            ema_model = getattr(model.ema_model, "_orig_mod", model.ema_model)
+            vocoder = getattr(model.vocoder, "_orig_mod", model.vocoder)
+            infer_params = inspect.signature(infer_process).parameters
+            print("Direct infer_process mode enabled (custom nfe_step active).", flush=True)
+        else:
+            print("Fallback model() mode enabled.", flush=True)
 
         for i, (tag, raw_text) in enumerate(DEFAULT_SCENES):
             text = normalize_hindi_text(raw_text)
-            print(f"[{tag}] ({len(text)} chars): {text}")
+            t0 = time.perf_counter()
+            print(f"[{i + 1}/{len(DEFAULT_SCENES)} {tag}] ({len(text)} chars): {text}", flush=True)
 
             with torch.no_grad():
-                audio = model(text, ref_audio_path=str(ref_wav), ref_text=ref_text)
+                if use_direct_infer:
+                    extra = {}
+                    if "mel_spec_type" in infer_params:
+                        extra["mel_spec_type"] = "vocos"
+                    if "nfe_step" in infer_params:
+                        extra["nfe_step"] = args.nfe_step
+                    if "device" in infer_params:
+                        extra["device"] = "cpu"
+                    audio, out_sr, _ = infer_process(
+                        proc_ref_audio,
+                        proc_ref_text,
+                        text,
+                        ema_model,
+                        vocoder,
+                        **extra,
+                    )
+                else:
+                    audio = model(text, ref_audio_path=str(ref_wav), ref_text=ref_text)
+                    out_sr = INDICF5_SR
 
-            audio_np = np.asarray(audio)
+            audio_np = np.asarray(audio).squeeze()
             if audio_np.dtype == np.int16:
                 audio_np = audio_np.astype(np.float32) / 32768.0
             else:
                 audio_np = audio_np.astype(np.float32)
 
-            raw_dur = len(audio_np) / INDICF5_SR
+            raw_dur = len(audio_np) / out_sr
             rms = float(np.sqrt(np.mean(audio_np ** 2))) if audio_np.size else 0.0
-            print(f"   raw={raw_dur:.2f}s rms={rms:.4f}")
+            elapsed = time.perf_counter() - t0
+            print(f"   raw={raw_dur:.2f}s rms={rms:.4f} (took {elapsed:.1f}s)", flush=True)
             if raw_dur < 1.0 or rms < 0.004:
                 raise RuntimeError(f"Scene [{tag}] synthesized abnormally short/silent audio.")
 
             wav_path = work / f"{i:02d}_{tag}.wav"
-            sf.write(str(wav_path), audio_np, INDICF5_SR)
+            sf.write(str(wav_path), audio_np, int(out_sr))
 
-            # Slight energetic lift on intro and outro without changing voice timbre
             act_tempo = args.tempo + (0.03 if tag in ("intro", "outro") else 0.0)
             af_tempo = f"atempo={act_tempo:.2f}" if abs(act_tempo - 1.0) > 0.005 else None
             pcm = trim_and_soften(decode_pcm(wav_path, af=af_tempo))
 
             dur = len(pcm) / SAMPLE_RATE
-            print(f"   -> final {dur:.2f}s")
+            print(f"   -> final {dur:.2f}s", flush=True)
             intervals.append((cursor, cursor + dur))
             parts.append(pcm)
             cursor += dur
@@ -213,7 +249,6 @@ def main() -> None:
             wf.setframerate(SAMPLE_RATE)
             wf.writeframes((np.clip(voice_bus, -1, 1) * 32767).astype("<i2").tobytes())
 
-        # Light vocal polish (preserves IndicF5's natural warmth without harsh EQ)
         af = (
             "highpass=f=85,"
             "equalizer=f=340:t=q:w=1.2:g=-1.8,"
@@ -260,7 +295,7 @@ def main() -> None:
             ["ffmpeg", "-y", "-nostdin", "-v", "error", "-i", str(mix_wav), "-c:a", "libmp3lame", "-b:a", "192k", str(args.out)],
             check=True,
         )
-    print(f"Saved: {args.out} ({n / SAMPLE_RATE:.1f}s)")
+    print(f"Saved: {args.out} ({n / SAMPLE_RATE:.1f}s)", flush=True)
 
 
 if __name__ == "__main__":
