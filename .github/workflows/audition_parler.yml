@@ -40,11 +40,12 @@ jobs:
       - name: Install CPU PyTorch and parler-tts cleanly
         run: |
           python -m pip install --upgrade --no-cache-dir pip
-          pip install --no-cache-dir torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install --no-cache-dir soundfile sentencepiece huggingface_hub
-          pip install --no-cache-dir git+https://github.com/huggingface/parler-tts.git
-          pip install --no-cache-dir --upgrade "protobuf>=5.26.1"
-          python -c "import torch, parler_tts, google.protobuf; from sentencepiece import sentencepiece_model_pb2; print('Env OK | protobuf:', google.protobuf.__version__)"
+          pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          printf "torch==2.5.1+cpu\ntorchaudio==2.5.1+cpu\n" > /tmp/torch-constraints.txt
+          pip install --no-cache-dir -c /tmp/torch-constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+            soundfile sentencepiece huggingface_hub "git+https://github.com/huggingface/parler-tts.git"
+          pip install --no-cache-dir --upgrade "protobuf>=5.26.1,<6.0.0"
+          python -c "import torch, torchaudio, parler_tts, google.protobuf; from sentencepiece import sentencepiece_model_pb2; print('Env OK | torch:', torch.__version__, '| protobuf:', google.protobuf.__version__)"
 
       - name: Synthesize audition MP3
         run: |
