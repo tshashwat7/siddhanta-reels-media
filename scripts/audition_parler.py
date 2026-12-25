@@ -15,6 +15,7 @@ from parler_tts import ParlerTTSForConditionalGeneration
 from transformers import AutoTokenizer
 
 SAMPLE_RATE = 44100
+DAC_TOKENS_PER_SEC = 86.0
 REPO = "ai4bharat/indic-parler-tts"
 
 HINDI_NUMS = [
@@ -26,29 +27,27 @@ HINDI_NUMS = [
     "इक्यावन", "बावन", "तिरपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "उनसठ",
 ]
 
-# Per-act style prompts tuned to Indic Parler-TTS's trained emotion & rate descriptors
 ACT_PROMPTS = {
     "intro": (
-        "{speaker} speaks in a happy, very expressive and animated tone at a slightly fast pace. "
-        "The recording is very clear, very close-sounding studio audio with almost no background noise."
+        "{speaker} speaks at a slightly fast pace with a happy, very expressive and animated delivery. "
+        "The recording is very clear and very close-sounding with almost no background noise."
     ),
     "content": (
-        "{speaker} speaks in a friendly, slightly expressive and animated conversational tone at a moderate speed "
-        "with crisp pronunciation. The recording is very clear, very close-sounding studio audio with almost no background noise."
+        "{speaker} speaks at a moderate pace in a warm, conversational, and slightly expressive tone. "
+        "The recording is very clear and very close-sounding with almost no background noise."
     ),
     "outro": (
-        "{speaker} speaks in an excited, cheerful, very expressive and animated tone at a slightly fast pace. "
-        "The recording is very clear, very close-sounding studio audio with almost no background noise."
+        "{speaker} speaks at a slightly fast pace with an excited, cheerful, very expressive and animated delivery. "
+        "The recording is very clear and very close-sounding with almost no background noise."
     ),
 }
 
-# Short, punchy sentence chunks (6-14 words each) for clean Hindi pronunciation and Reel pacing
 DEFAULT_SCENES = [
     (
         "intro",
         "intro",
         [
-            "शुभ प्रभात दोस्तों!",
+            "शुभ प्रभात दोस्तों।",
             "आज शुक्रवार है, तो आइए जानते हैं आज का खास पंचांग और शुभ मुहूर्त।",
         ],
     ),
@@ -82,21 +81,20 @@ DEFAULT_SCENES = [
         "outro",
         "outro",
         [
-            "आपका आज का दिन मंगलमय और सफल हो!",
+            "आपका आज का दिन मंगलमय और सफल हो।",
             "रोज़ सुबह ऐसे ही सटीक पंचांग के लिए वीडियो को लाइक, शेयर और चैनल को सब्सक्राइब ज़रूर करें।",
-            "और अपने शहर का पूरा मुहूर्त देखने के लिए, आज ही डाउनलोड करें सिद्धांता ऐप!",
+            "और अपने शहर का पूरा मुहूर्त देखने के लिए, आज ही डाउनलोड करें सिद्धांता ऐप।",
         ],
     ),
 ]
 
 
 def normalize_hindi_text(text: str) -> str:
-    """Convert ASCII digits (0-59) to Devanagari words and remove punctuation that stalls TTS."""
     def _num_to_hi(match: re.Match) -> str:
         n = int(match.group(0))
         return HINDI_NUMS[n] if 0 <= n < len(HINDI_NUMS) else match.group(0)
 
-    cleaned = text.replace("—", ",").replace("–", " से ").replace("सिद्धांत ", "सिद्धांता ")
+    cleaned = text.replace("—", ",").replace("–", " से ").replace("!", "।").replace("सिद्धांत ", "सिद्धांता ")
     cleaned = re.sub(r"\b\d{1,2}\b", _num_to_hi, cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
@@ -120,19 +118,62 @@ def trim_silence_safe(pcm: np.ndarray, sr: int = SAMPLE_RATE, thresh: float = 0.
 
 
 def normalize_rms(pcm: np.ndarray, target_rms: float = 0.14) -> np.ndarray:
-    """Keep every sentence at consistent perceived volume across acts."""
     rms = float(np.sqrt(np.mean(pcm ** 2)))
-    if rms < 1e-5:
+    if rms < 0.003:
         return pcm
-    gain = min(3.0, target_rms / rms)
+    gain = min(2.8, target_rms / rms)
     return np.clip(pcm * gain, -0.98, 0.98).astype(np.float32)
+
+
+def synthesize_chunk(
+    model: ParlerTTSForConditionalGeneration,
+    desc_in,
+    p_in,
+    min_toks: int,
+    max_toks: int,
+    temperature: float,
+    base_seed: int,
+) -> np.ndarray:
+    sr = model.config.sampling_rate
+    min_valid_sec = max(0.70, (min_toks / DAC_TOKENS_PER_SEC) * 0.85)
+    best_arr = np.zeros(0, dtype=np.float32)
+
+    attempts = [
+        {"do_sample": True, "temperature": temperature, "min_new_tokens": min_toks, "max_new_tokens": max_toks},
+        {"do_sample": True, "temperature": 1.0, "min_new_tokens": min_toks, "max_new_tokens": max_toks},
+        {},  # Bare official AI4Bharat default fallback
+    ]
+
+    for idx, extra_kwargs in enumerate(attempts):
+        torch.manual_seed(base_seed + idx * 101)
+        with torch.no_grad():
+            gen = model.generate(
+                input_ids=desc_in.input_ids,
+                attention_mask=desc_in.attention_mask,
+                prompt_input_ids=p_in.input_ids,
+                prompt_attention_mask=p_in.attention_mask,
+                **extra_kwargs,
+            )
+        arr = gen.cpu().numpy().squeeze().astype(np.float32)
+        dur = len(arr) / sr if arr.size else 0.0
+        rms = float(np.sqrt(np.mean(arr ** 2))) if arr.size else 0.0
+        print(f"   attempt {idx + 1}: shape={tuple(gen.shape)} raw={dur:.2f}s rms={rms:.4f}")
+
+        if arr.size > best_arr.size:
+            best_arr = arr
+        if dur >= min_valid_sec and rms >= 0.008:
+            return arr
+
+    if best_arr.size == 0 or (len(best_arr) / sr) < 0.5:
+        raise RuntimeError("indic-parler-tts collapsed to silence on all attempts.")
+    return best_arr
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--speaker", default="Divya", choices=["Divya", "Rohit", "Rani", "Aman"])
     parser.add_argument("--mode", default="expressive", choices=["expressive", "crisp"])
-    parser.add_argument("--tempo", type=float, default=1.04, help="Subtle Reel pace lift (1.00 = raw)")
+    parser.add_argument("--tempo", type=float, default=1.04)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--tanpura", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=Path("audition_Divya.mp3"))
@@ -142,8 +183,10 @@ def main() -> None:
     if not token:
         raise SystemExit("HF_TOKEN environment variable is missing.")
 
+    temperature = 0.90 if args.mode == "crisp" else 1.00
+
     torch.set_num_threads(os.cpu_count() or 4)
-    print(f"Loading {REPO} on CPU ({torch.get_num_threads()} threads) | mode={args.mode} | tempo={args.tempo}x")
+    print(f"Loading {REPO} on CPU ({torch.get_num_threads()} threads) | mode={args.mode} | temp={temperature}")
     model = ParlerTTSForConditionalGeneration.from_pretrained(REPO, token=token)
     prompt_tok = AutoTokenizer.from_pretrained(REPO, token=token)
     desc_tok = AutoTokenizer.from_pretrained(model.config.text_encoder._name_or_path, token=token)
@@ -165,40 +208,30 @@ def main() -> None:
             scene_start = cursor
             for c_i, raw_sent in enumerate(sentences):
                 sent = normalize_hindi_text(raw_sent)
-                # Cap DAC tokens (~86 tokens/sec) proportionally so no chunk can babble or stall
-                max_toks = min(950, max(280, int(len(sent) * 11)))
-                print(f"[{tag}/{act}] ({len(sent)} chars, cap={max_toks}): {sent}")
+                min_toks = max(60, int(len(sent) * 2.5))
+                max_toks = min(1200, max(350, int(len(sent) * 14)))
+                print(f"[{tag}/{act}] ({len(sent)} chars, tokens={min_toks}..{max_toks}): {sent}")
 
                 p_in = prompt_tok(sent, return_tensors="pt")
-                torch.manual_seed(args.seed + chunk_idx)
-
-                gen_kwargs = {
-                    "input_ids": desc_in.input_ids,
-                    "attention_mask": desc_in.attention_mask,
-                    "prompt_input_ids": p_in.input_ids,
-                    "prompt_attention_mask": p_in.attention_mask,
-                    "max_new_tokens": max_toks,
-                }
-                if args.mode == "crisp":
-                    gen_kwargs["do_sample"] = False
-                else:
-                    gen_kwargs["do_sample"] = True
-                    gen_kwargs["temperature"] = 0.62
-                    gen_kwargs["top_p"] = 0.90
-
-                with torch.no_grad():
-                    gen = model.generate(**gen_kwargs)
+                raw_audio = synthesize_chunk(
+                    model=model,
+                    desc_in=desc_in,
+                    p_in=p_in,
+                    min_toks=min_toks,
+                    max_toks=max_toks,
+                    temperature=temperature,
+                    base_seed=args.seed + chunk_idx,
+                )
 
                 wav_path = work / f"{chunk_idx:02d}_{tag}.wav"
-                sf.write(str(wav_path), gen.cpu().numpy().squeeze(), model.config.sampling_rate)
+                sf.write(str(wav_path), raw_audio, model.config.sampling_rate)
 
-                # Slight pace lift on intro/outro keeps energy up without altering vocal timbre
                 act_tempo = args.tempo + (0.03 if act in ("intro", "outro") else 0.0)
                 af_tempo = f"atempo={act_tempo:.2f}" if abs(act_tempo - 1.0) > 0.005 else None
                 pcm = normalize_rms(trim_silence_safe(decode_pcm(wav_path, af=af_tempo)))
 
                 dur = len(pcm) / SAMPLE_RATE
-                print(f"   -> {dur:.2f}s")
+                print(f"   -> trimmed {dur:.2f}s")
                 parts.append(pcm)
                 cursor += dur
 
@@ -213,6 +246,10 @@ def main() -> None:
             cursor += gap
 
         voice_bus = np.concatenate(parts)
+        total_sec = len(voice_bus) / SAMPLE_RATE
+        if total_sec < 20.0:
+            raise RuntimeError(f"Generated audio is unexpectedly short ({total_sec:.1f}s); aborting export.")
+
         raw_wav, pol_wav, mix_wav = work / "raw.wav", work / "pol.wav", work / "mix.wav"
         with wave.open(str(raw_wav), "wb") as wf:
             wf.setnchannels(1)
@@ -220,7 +257,6 @@ def main() -> None:
             wf.setframerate(SAMPLE_RATE)
             wf.writeframes((np.clip(voice_bus, -1, 1) * 32767).astype("<i2").tobytes())
 
-        # Crisp broadcast voice chain (removes mud at 350 Hz, boosts vocal clarity at 3.2 kHz)
         af = (
             "highpass=f=90,"
             "equalizer=f=350:t=q:w=1.2:g=-2.5,"
