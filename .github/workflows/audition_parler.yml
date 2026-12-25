@@ -43,10 +43,9 @@ jobs:
           pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           printf "torch==2.5.1+cpu\ntorchaudio==2.5.1+cpu\n" > /tmp/torch-constraints.txt
           pip install --no-cache-dir -c /tmp/torch-constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
-            soundfile sentencepiece huggingface_hub "git+https://github.com/huggingface/parler-tts.git"
-          pip install --no-cache-dir --upgrade "protobuf>=5.26.1,<6.0.0"
+            soundfile "sentencepiece==0.2.0" huggingface_hub "git+https://github.com/huggingface/parler-tts.git"
           python -c "import torch, torchaudio, parler_tts, google.protobuf; from sentencepiece import sentencepiece_model_pb2; print('Env OK | torch:', torch.__version__, '| protobuf:', google.protobuf.__version__)"
-
+          
       - name: Synthesize audition MP3
         run: |
           TANPURA_ARG=""
