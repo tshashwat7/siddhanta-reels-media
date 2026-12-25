@@ -42,10 +42,11 @@ jobs:
         run: |
           python -m pip install --upgrade --no-cache-dir pip
           pip install --no-cache-dir torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
-          printf "torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\n" > /tmp/torch-constraints.txt
-          pip install --no-cache-dir -c /tmp/torch-constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
-            "transformers>=4.49.0,<5.0.0" soundfile huggingface_hub "git+https://github.com/ai4bharat/IndicF5.git"
-          python -c "import torch, torchaudio, transformers, f5_tts; from transformers import AutoModel; assert transformers.utils.is_torch_available(); print('Env OK | torch:', torch.__version__, '| transformers:', transformers.__version__)"
+          printf "torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\npyarrow>=15.0.0,<19.0.0\ndatasets>=3.0.0,<3.7.0\n" > /tmp/constraints.txt
+          pip install --no-cache-dir -c /tmp/constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+            "transformers>=4.49.0,<5.0.0" "pyarrow>=15.0.0,<19.0.0" "datasets>=3.0.0,<3.7.0" soundfile huggingface_hub \
+            "git+https://github.com/ai4bharat/IndicF5.git"
+          python -c "import torch, torchaudio, transformers, numpy, pyarrow, datasets, f5_tts.infer.utils_infer; assert transformers.utils.is_torch_available(); print('Env OK | torch:', torch.__version__, '| numpy:', numpy.__version__, '| pyarrow:', pyarrow.__version__)"
 
       - name: Synthesize IndicF5 audition MP3
         run: |
