@@ -7,15 +7,24 @@ on:
         description: "Base playback pace (1.00 = raw, 1.03 = snappy Reel)"
         type: string
         default: "1.03"
+      nfe_step:
+        description: "Flow-matching steps (16 = ~2x faster CPU, 32 = max quality)"
+        type: choice
+        default: "16"
+        options:
+          - "16"
+          - "24"
+          - "32"
 
 jobs:
   audition-indicf5:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HF_HOME: ${{ github.workspace }}/.hf_cache
       TOKENIZERS_PARALLELISM: "false"
+      PYTHONUNBUFFERED: "1"
 
     steps:
       - name: Checkout repo
@@ -54,8 +63,9 @@ jobs:
           if [ -f "assets/tanpura.wav" ]; then
             TANPURA_ARG="--tanpura assets/tanpura.wav"
           fi
-          python scripts/audition_indicf5.py \
+          python -u scripts/audition_indicf5.py \
             --tempo "${{ inputs.tempo }}" \
+            --nfe-step "${{ inputs.nfe_step }}" \
             $TANPURA_ARG \
             --out "out/audition_IndicF5.mp3"
 
