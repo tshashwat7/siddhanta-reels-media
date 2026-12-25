@@ -1,0 +1,66 @@
+name: Audition AI4Bharat IndicF5
+
+on:
+  workflow_dispatch:
+    inputs:
+      tempo:
+        description: "Base playback pace (1.00 = raw, 1.03 = snappy Reel)"
+        type: string
+        default: "1.03"
+
+jobs:
+  audition-indicf5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_HOME: ${{ github.workspace }}/.hf_cache
+      TOKENIZERS_PARALLELISM: "false"
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Hugging Face weights
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.HF_HOME }}
+          key: indicf5-v1
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Install CPU PyTorch and IndicF5 cleanly
+        run: |
+          python -m pip install --upgrade --no-cache-dir pip
+          pip install --no-cache-dir torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          printf "torch==2.5.1+cpu\ntorchaudio==2.5.1+cpu\n" > /tmp/torch-constraints.txt
+          pip install --no-cache-dir -c /tmp/torch-constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+            soundfile huggingface_hub "git+https://github.com/ai4bharat/IndicF5.git"
+          python -c "import torch, torchaudio, f5_tts, soundfile; print('Env OK | torch:', torch.__version__)"
+
+      - name: Synthesize IndicF5 audition MP3
+        run: |
+          TANPURA_ARG=""
+          if [ -f "assets/tanpura.wav" ]; then
+            TANPURA_ARG="--tanpura assets/tanpura.wav"
+          fi
+          python scripts/audition_indicf5.py \
+            --tempo "${{ inputs.tempo }}" \
+            $TANPURA_ARG \
+            --out "out/audition_IndicF5.mp3"
+
+      - name: Upload IndicF5 audition MP3
+        uses: actions/upload-artifact@v4
+        with:
+          name: audition-IndicF5
+          path: out/audition_IndicF5.mp3
+          retention-days: 7
