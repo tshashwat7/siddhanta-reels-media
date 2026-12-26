@@ -15,7 +15,7 @@ on:
         description: "Base playback pace"
         required: false
         type: string
-        default: "0.94"
+        default: "1.00"
       nfe_step:
         description: "Flow-matching steps (16 fast CPU, 32 max)"
         required: false

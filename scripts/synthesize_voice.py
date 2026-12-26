@@ -36,9 +36,9 @@ HINDI_NUMS = [
 ]
 
 ACT_PROFILES = {
-    "intro": {"speed_mult": 1.01, "cfg_strength": 2.2, "post_gap": 0.28},
-    "content": {"speed_mult": 1.00, "cfg_strength": 2.0, "post_gap": 0.36},
-    "outro": {"speed_mult": 1.01, "cfg_strength": 2.2, "post_gap": 0.90},
+    "intro": {"speed_mult": 1.03, "cfg_strength": 2.2, "post_gap": 0.28},
+    "content": {"speed_mult": 0.96, "cfg_strength": 2.0, "post_gap": 0.36},
+    "outro": {"speed_mult": 1.03, "cfg_strength": 2.2, "post_gap": 0.90},
 }
 
 
@@ -109,7 +109,7 @@ def main() -> None:
     parser.add_argument("--scenes-b64", type=str, default=None)
     parser.add_argument("--ref-audio", type=Path, default=Path("assets/ref_voice.wav"))
     parser.add_argument("--ref-text", type=Path, default=Path("assets/ref_text.txt"))
-    parser.add_argument("--tempo", type=float, default=0.94)
+    parser.add_argument("--tempo", type=float, default=1.00)
     parser.add_argument("--nfe-step", type=int, default=16)
     parser.add_argument("--out-dir", type=Path, default=Path("out"))
     args = parser.parse_args()
