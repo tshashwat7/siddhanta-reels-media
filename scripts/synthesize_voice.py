@@ -37,7 +37,7 @@ HINDI_NUMS = [
 
 ACT_PROFILES = {
     "intro": {"speed_mult": 1.03, "cfg_strength": 2.2, "post_gap": 0.28},
-    "content": {"speed_mult": 0.96, "cfg_strength": 2.0, "post_gap": 0.36},
+    "content": {"speed_mult": 0.95, "cfg_strength": 2.0, "post_gap": 0.36},
     "outro": {"speed_mult": 1.03, "cfg_strength": 2.2, "post_gap": 0.90},
 }
 
