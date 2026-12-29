@@ -1,0 +1,10 @@
+{
+  "job_id": "audition_vrat_katha_001",
+  "style_prefix": "Warm Indian devotional storybook illustration, painterly Gouache and golden temple lighting, rich traditional colors, serene spiritual atmosphere, 16:9 widescreen composition.",
+  "negative_prompt": "text, letters, watermark, logo, subtitles, distorted faces, extra fingers, modern buildings, 3D CGI, harsh neon",
+  "scenes": {
+    "invocation_01": "An ancient sandstone temple sanctum at dawn with a glowing brass oil diya, marigold garlands, soft incense smoke rising in golden sunbeams, peaceful sacred mood.",
+    "katha_01": "A peaceful ancient Indian village nestled beside a river at sunrise, humble mud-and-brick homes, a devoted family lighting a lamp in their courtyard under a sacred tulsi plant.",
+    "moral_01": "A calm twilight view of a glowing diya floating gently on still temple pond waters reflecting stars and warm lantern light, symbolizing inner peace and devotion."
+  }
+}
