@@ -38,13 +38,12 @@ jobs:
         with:
           ref: indic-audio-studio
 
-      # Uncomment once you create a private repo for personal ref_voice.wav clips:
-      # - name: Checkout private reference voices
-      #   uses: actions/checkout@v4
-      #   with:
-      #     repository: <your-username>/<private-voices-repo>
-      #     token: ${{ secrets.VOICES_REPO_TOKEN }}
-      #     path: indic_audio_studio/voices
+      - name: Checkout private reference voices
+        uses: actions/checkout@v4
+        with:
+          repository: tshashwat7/voices
+          token: ${{ secrets.VOICES_REPO_TOKEN }}
+          path: indic_audio_studio/voices
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
