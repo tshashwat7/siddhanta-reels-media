@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Katha Video Studio — Manifest-driven FLUX.2 Klein 4B + FFmpeg 1080p renderer."""
+"""Katha Video Studio — Hybrid FLUX.2 Klein 4B + Pre-Animated Clips + FFmpeg 1080p Renderer."""
 
 from __future__ import annotations
 
@@ -22,6 +22,23 @@ FPS = 30
 WIDTH = 1920
 HEIGHT = 1080
 
+DEFAULT_STYLE_PREFIX = (
+    "Warm Indian devotional storybook illustration, painterly gouache and golden temple lighting, "
+    "rich traditional colors, serene spiritual atmosphere, 16:9 widescreen composition."
+)
+DEFAULT_NEGATIVE = (
+    "text, letters, watermark, logo, subtitles, distorted faces, extra fingers, "
+    "modern buildings, 3D CGI, harsh neon"
+)
+
+
+def _cf_credentials() -> tuple[str, str]:
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    token = os.getenv("CLOUDFLARE_API_TOKEN")
+    if not account_id or not token:
+        raise RuntimeError("Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN.")
+    return account_id, token
+
 
 def prepare_anchor(path: Path, max_side: int = 768) -> tuple[bytes, str]:
     with Image.open(path) as im:
@@ -32,16 +49,41 @@ def prepare_anchor(path: Path, max_side: int = 768) -> tuple[bytes, str]:
         return buf.getvalue(), "image/png"
 
 
+def auto_generate_visual_prompt(hindi_text: str, act: str, timeout: int = 60) -> str:
+    """Use Cloudflare Workers AI Llama 3.1 8B to turn a Hindi/Sanskrit line into an English scene prompt."""
+    account_id, token = _cf_credentials()
+    llm_model = os.getenv("CLOUDFLARE_LLM_MODEL", "@cf/meta/llama-3.1-8b-instruct")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{llm_model}"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    sys_msg = (
+        "You are an art director for an Indian devotional storytelling YouTube channel. "
+        "Convert the given Hindi/Sanskrit narration line into ONE concise English visual scene description "
+        "(20-35 words) suitable for an illustration model. Describe setting, action, lighting, and camera angle. "
+        "Do NOT include text, captions, or quotation marks. Output ONLY the visual description."
+    )
+    payload = {
+        "messages": [
+            {"role": "system", "content": sys_msg},
+            {"role": "user", "content": f"Act: {act}\nLine: {hindi_text}"},
+        ],
+        "max_tokens": 90,
+        "temperature": 0.4,
+    }
+    r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+    if not r.ok:
+        return f"Serene Indian devotional storybook scene depicting: {hindi_text}"
+    data = r.json()
+    text = str(data.get("result", {}).get("response", "")).strip()
+    return text.replace("\n", " ").strip('" ') or f"Serene Indian devotional storybook scene depicting: {hindi_text}"
+
+
 def generate_scene_image(
     prompt: str,
     anchor_path: Path | None = None,
     timeout: int = 180,
 ) -> bytes:
-    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
-    token = os.getenv("CLOUDFLARE_API_TOKEN")
-    if not account_id or not token:
-        raise RuntimeError("Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN.")
-
+    account_id, token = _cf_credentials()
     model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b")
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
     headers = {"Authorization": f"Bearer {token}"}
@@ -124,31 +166,41 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     dest.write_text("".join(lines), encoding="utf-8")
 
 
+def prepare_preanimated_clip(src_mp4: Path, out_mp4: Path, duration_sec: float) -> None:
+    """Normalize a pre-animated clip (e.g. LivePortrait/MuseTalk/Wan) to 1080p 30fps and exact duration."""
+    cmd = [
+        "ffmpeg", "-y", "-nostdin", "-v", "error",
+        "-stream_loop", "-1", "-i", str(src_mp4),
+        "-t", f"{duration_sec:.3f}",
+        "-vf", f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase:flags=lanczos,"
+               f"crop={WIDTH}:{HEIGHT},fps={FPS},setsar=1,format=yuv420p",
+        "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-pix_fmt", "yuv420p", str(out_mp4),
+    ]
+    subprocess.run(cmd, check=True)
+
+
 def render_animated_scene(
     img_path: Path,
     out_mp4: Path,
     duration_sec: float,
     motion_idx: int,
 ) -> None:
-    """Render one 1080p 30fps Ken Burns clip with alternating camera movement."""
+    """Render one jitter-free 1080p 30fps Ken Burns clip using 8K supersampling before zoompan."""
     frames = max(1, int(round(duration_sec * FPS)))
     mode = motion_idx % 4
     if mode == 0:
-        # Slow zoom-in centered
-        zp = f"zoompan=z='min(zoom+0.00045,1.12)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z='min(zoom+0.00040,1.10)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif mode == 1:
-        # Slow zoom-out centered
-        zp = f"zoompan=z='if(eq(on,1),1.12,max(zoom-0.00045,1.0))':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS}"
+        zp = f"zoompan=z='if(eq(on,1),1.10,max(zoom-0.00040,1.0))':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS}"
     elif mode == 2:
-        # Gentle pan left-to-right at 1.08x zoom
         zp = f"zoompan=z='1.08':d={frames}:x='(iw-iw/zoom)*(on/{frames})':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS}"
     else:
-        # Gentle pan right-to-left at 1.08x zoom
         zp = f"zoompan=z='1.08':d={frames}:x='(iw-iw/zoom)*(1-on/{frames})':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS}"
 
     vf = (
-        f"scale=2400:1350:force_original_aspect_ratio=increase,"
-        f"crop=2400:1350,{zp},setsar=1,format=yuv420p"
+        f"scale=7680:4320:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"crop=7680:4320,{zp},setsar=1,format=yuv420p"
     )
     cmd = [
         "ffmpeg", "-y", "-nostdin", "-v", "error",
@@ -206,7 +258,8 @@ def build_final_audio(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Katha Video Studio — 1080p YouTube Builder")
     parser.add_argument("--manifest", type=Path, required=True, help="Path to voice_manifest.json")
-    parser.add_argument("--prompts", type=Path, required=True, help="Path to visual_prompts.json")
+    parser.add_argument("--prompts", type=Path, default=None, help="Optional path to visual_prompts.json")
+    parser.add_argument("--clips-dir", type=Path, default=None, help="Optional folder with pre-animated <tag>.mp4 clips")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory")
     parser.add_argument("--anchor", type=Path, default=None, help="Optional style anchor PNG")
     parser.add_argument("--drone", type=Path, default=None, help="Optional looping tanpura drone audio")
@@ -214,35 +267,54 @@ def main() -> None:
     args = parser.parse_args()
 
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-    voice_wav = args.manifest.parent / manifest["audio"]["file"]
+    voice_wav = (args.manifest.parent / manifest["audio"]["file"]).resolve()
     if not voice_wav.is_file():
         sys.exit(f"Missing dry vocal file: {voice_wav}")
 
-    prompts_cfg = json.loads(args.prompts.read_text(encoding="utf-8"))
-    style_prefix = str(prompts_cfg.get("style_prefix", "")).strip()
-    negative = str(prompts_cfg.get("negative_prompt", "")).strip()
-    prompt_map: dict[str, str] = prompts_cfg.get("scenes", {})
+    if args.prompts and args.prompts.is_file():
+        prompts_cfg = json.loads(args.prompts.read_text(encoding="utf-8"))
+    else:
+        prompts_cfg = {}
+
+    style_prefix = str(prompts_cfg.get("style_prefix", DEFAULT_STYLE_PREFIX)).strip()
+    negative = str(prompts_cfg.get("negative_prompt", DEFAULT_NEGATIVE)).strip()
+    prompt_map: dict[str, str] = dict(prompts_cfg.get("scenes", {}))
 
     scenes = manifest.get("scenes", [])
     if not scenes:
         sys.exit("voice_manifest.json contains no scenes.")
 
     total_dur = float(manifest["audio"]["duration_sec"])
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-    frames_dir = args.out_dir / "frames"
+    out_dir = args.out_dir.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frames_dir = out_dir / "frames"
     frames_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Generate (or reuse) 16:9 illustrations via Cloudflare FLUX.2 Klein 4B
-    scene_images: list[Path] = []
+    # 1. Resolve per-scene visual source: pre-animated clip OR FLUX.2 Klein 4B image
+    scene_sources: list[tuple[str, Path]] = []
+    auto_generated_prompts: dict[str, str] = {}
+
     for idx, sc in enumerate(scenes, 1):
         tag = sc["tag"]
+        pre_clip = (args.clips_dir / f"{tag}.mp4") if args.clips_dir else None
+        if pre_clip and pre_clip.is_file():
+            print(f"[{idx}/{len(scenes)}] Using pre-animated clip: {pre_clip.name}", flush=True)
+            scene_sources.append(("video", pre_clip.resolve()))
+            continue
+
         img_dest = frames_dir / f"{idx:02d}_{tag}.png"
         if img_dest.exists() and not args.overwrite_images:
             print(f"[{idx}/{len(scenes)}] Reuse frame: {img_dest.name}", flush=True)
-            scene_images.append(img_dest)
+            scene_sources.append(("image", img_dest))
             continue
 
-        scene_desc = prompt_map.get(tag) or f"Serene Indian devotional storybook scene illustrating: {sc['text']}"
+        scene_desc = prompt_map.get(tag)
+        if not scene_desc:
+            print(f"[{idx}/{len(scenes)}] Auto-writing visual prompt for [{tag}] via Llama 3.1...", flush=True)
+            scene_desc = auto_generate_visual_prompt(sc["text"], sc.get("act", "narration"))
+            auto_generated_prompts[tag] = scene_desc
+            print(f"   Prompt -> {scene_desc}", flush=True)
+
         full_prompt = f"{style_prefix} {scene_desc}".strip()
         if negative:
             full_prompt += f" Avoid: {negative}"
@@ -251,9 +323,15 @@ def main() -> None:
         raw = generate_scene_image(full_prompt, anchor_path=args.anchor)
         dims = save_clean_png(raw, img_dest)
         print(f"   OK -> {img_dest.name} ({dims})", flush=True)
-        scene_images.append(img_dest)
+        scene_sources.append(("image", img_dest))
         if idx < len(scenes):
             time.sleep(2.0)
+
+    if auto_generated_prompts:
+        (out_dir / "auto_prompts.json").write_text(
+            json.dumps({"style_prefix": style_prefix, "scenes": auto_generated_prompts}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
     # 2. Compute exact scene cut boundaries aligned to pause midpoints
     cuts = [0.0]
@@ -268,13 +346,17 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as td:
         work = Path(td)
 
-        # 3. Render individual Ken Burns animated scene clips
+        # 3. Render or normalize each scene clip to 1080p 30fps
         clip_paths: list[Path] = []
-        for i, (img_path, nom_dur) in enumerate(zip(scene_images, nom_durs)):
+        for i, ((kind, src_path), nom_dur) in enumerate(zip(scene_sources, nom_durs)):
             clip_dur = nom_dur + (fade_sec if i < len(scenes) - 1 else 0.0)
             clip_mp4 = work / f"clip_{i:02d}.mp4"
-            print(f"[{i + 1}/{len(scenes)}] Animating {img_path.name} ({clip_dur:.2f}s)...", flush=True)
-            render_animated_scene(img_path, clip_mp4, clip_dur, motion_idx=i)
+            if kind == "video":
+                print(f"[{i + 1}/{len(scenes)}] Normalizing pre-animated clip {src_path.name} ({clip_dur:.2f}s)...", flush=True)
+                prepare_preanimated_clip(src_path, clip_mp4, clip_dur)
+            else:
+                print(f"[{i + 1}/{len(scenes)}] Smooth-animating {src_path.name} ({clip_dur:.2f}s)...", flush=True)
+                render_animated_scene(src_path, clip_mp4, clip_dur, motion_idx=i)
             clip_paths.append(clip_mp4)
 
         # 4. Write Devanagari ASS subtitles & finish broadcast audio
@@ -286,7 +368,7 @@ def main() -> None:
         build_final_audio(voice_wav, master_audio, total_dur, manifest, args.drone)
 
         # 5. Stitch xfade timeline + burn Devanagari subtitles + mux audio
-        final_mp4 = (args.out_dir / f"{manifest['job_id']}_1080p.mp4").resolve()
+        final_mp4 = (out_dir / f"{manifest['job_id']}_1080p.mp4").resolve()
         inputs: list[str] = []
         for cp in clip_paths:
             inputs.extend(["-i", str(cp)])
