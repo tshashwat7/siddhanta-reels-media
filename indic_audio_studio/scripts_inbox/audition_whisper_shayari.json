@@ -1,0 +1,35 @@
+{
+  "job_id": "audition_whisper_shayari_001",
+  "profile": "whisper_shayari",
+  "brand_hint": "lofi_whispers",
+  "speakers": {
+    "whisper_f": "voices/whisper_f",
+    "whisper_m": "voices/whisper_m"
+  },
+  "scenes": [
+    {
+      "tag": "couplet_01",
+      "act": "whisper",
+      "speaker": "whisper_f",
+      "text": "बारिश की बूँदों में आज फिर तेरा नाम सुनाई दिया।"
+    },
+    {
+      "tag": "couplet_02",
+      "act": "couplet",
+      "speaker": "whisper_m",
+      "text": "इस ख़ामोशी में भी मेरा दिल बस तेरी ही बात करता है।"
+    },
+    {
+      "tag": "couplet_03",
+      "act": "whisper",
+      "speaker": "whisper_f",
+      "text": "वक़्त ठहर जाए यहीं, अगर तू पास रहे।"
+    },
+    {
+      "tag": "couplet_04",
+      "act": "pause",
+      "speaker": "whisper_m",
+      "text": "तू आँखें बंद कर, मैं हर ख़्वाब में तेरे साथ हूँ।"
+    }
+  ]
+}

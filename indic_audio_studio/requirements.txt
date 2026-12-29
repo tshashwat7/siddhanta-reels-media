@@ -1,0 +1,9 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.6.0+cpu
+torchaudio==2.6.0+cpu
+transformers==4.49.0
+pyarrow>=15.0.0,<19.0.0
+datasets>=3.0.0,<3.7.0
+soundfile
+huggingface_hub
+git+https://github.com/ai4bharat/IndicF5.git

@@ -1,0 +1,15 @@
+{
+  "description": "Sanskrit recitation phonetic overrides for visarga, conjuncts, and sacred mantras.",
+  "replacements": {
+    "ॐ": "ओम्,",
+    "नमः": "नमहा",
+    "स्वाहा": "स्वाहा,",
+    "शान्तिः": "शान्तिहि",
+    "विष्णवे": "विष्णवे",
+    "क्षमा": "क्शमा",
+    "ज्ञान": "ग्यान",
+    "श्री": "शरी",
+    "॥": "।",
+    "ऽ": "अ"
+  }
+}

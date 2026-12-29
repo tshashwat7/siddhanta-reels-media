@@ -1,0 +1,36 @@
+{
+  "name": "mantra_shloka",
+  "content_type": "mantra_shloka",
+  "dict_name": "sanskrit_phonetics",
+  "ref_highpass_hz": 65,
+  "lead_in_sec": 0.30,
+  "trim_thresh": 0.0015,
+  "rms_floor": 0.0030,
+  "min_scene_dur_sec": 0.7,
+  "dry_master_af": "highpass=f=65,equalizer=f=2800:t=q:w=1.4:g=0.6,acompressor=threshold=-19dB:ratio=1.8:attack=25:release=260:makeup=1.2,alimiter=limit=0.95",
+  "acts": {
+    "shloka": { "speed_mult": 0.85, "cfg_strength": 2.4, "nfe_step": 28, "post_gap": 0.85 },
+    "mantra": { "speed_mult": 0.84, "cfg_strength": 2.5, "nfe_step": 32, "post_gap": 0.75 },
+    "om": { "speed_mult": 0.82, "cfg_strength": 2.3, "nfe_step": 24, "post_gap": 1.00 }
+  },
+  "default_act": "shloka",
+  "recommended_reverb": {
+    "style": "temple_hall",
+    "decay_sec": 4.2,
+    "wet": 0.32,
+    "pre_delay_ms": 35
+  },
+  "music_brief": {
+    "backing_mode": "drone_only",
+    "genre_key": "tanpura_drone",
+    "suggested_recipe": "tanpura_root_drone",
+    "target_bpm": 60.0,
+    "key_camelot": "9B",
+    "drum_level_cap": 0.0,
+    "melody_density_cap": 0.0,
+    "ambient": { "room_air": 0.015 },
+    "ducking": { "depth_db": -3.5, "attack_ms": 40, "release_ms": 500 },
+    "intro_music_lead_sec": 5.0,
+    "outro_music_tail_sec": 8.0
+  }
+}

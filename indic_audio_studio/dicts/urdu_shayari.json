@@ -1,0 +1,15 @@
+{
+  "description": "Soft nukta and poetic Hindi-Urdu pronunciation overrides for intimate shayari.",
+  "replacements": {
+    "ख़ामोशी": "खामोशी",
+    "ज़िंदगी": "जिन्दगी",
+    "इश्क़": "इश्क",
+    "वक़्त": "वक्त",
+    "नज़र": "नजर",
+    "ग़म": "गम",
+    "ख़्वाब": "ख्वाब",
+    "दिल-ए-नादान": "दिले नादान",
+    "शब-ए-ग़म": "शबे गम",
+    "…": ", "
+  }
+}

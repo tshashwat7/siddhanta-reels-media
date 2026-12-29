@@ -1,0 +1,29 @@
+{
+  "job_id": "audition_vrat_katha_001",
+  "profile": "vrat_katha",
+  "brand_hint": "bhakti_sanctum",
+  "speakers": {
+    "chanter": "voices/mantra_chanter",
+    "narrator": "voices/katha_narrator"
+  },
+  "scenes": [
+    {
+      "tag": "invocation_01",
+      "act": "shloka",
+      "speaker": "chanter",
+      "text": "ॐ गजाननं भूतगणादि सेवितम्।"
+    },
+    {
+      "tag": "katha_01",
+      "act": "narration",
+      "speaker": "narrator",
+      "text": "एक समय की बात है, एक छोटे से नगर में अत्यंत श्रद्धालु परिवार रहता था।"
+    },
+    {
+      "tag": "moral_01",
+      "act": "moral",
+      "speaker": "narrator",
+      "text": "सच्चे मन से किया गया व्रत और स्मरण सदैव शांति प्रदान करता है।"
+    }
+  ]
+}

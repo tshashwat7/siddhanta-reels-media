@@ -1,0 +1,36 @@
+{
+  "name": "conversation",
+  "content_type": "conversation",
+  "dict_name": "urdu_shayari",
+  "ref_highpass_hz": 80,
+  "lead_in_sec": 0.20,
+  "trim_thresh": 0.0015,
+  "rms_floor": 0.0020,
+  "min_scene_dur_sec": 0.5,
+  "dry_master_af": "highpass=f=85,equalizer=f=340:t=q:w=1.2:g=-1.2,equalizer=f=3000:t=q:w=1.4:g=0.8,acompressor=threshold=-19dB:ratio=1.8:attack=20:release=220:makeup=1.2,alimiter=limit=0.95",
+  "acts": {
+    "turn_a": { "speed_mult": 0.94, "cfg_strength": 2.1, "nfe_step": 18, "post_gap": 0.18 },
+    "turn_b": { "speed_mult": 0.92, "cfg_strength": 2.1, "nfe_step": 18, "post_gap": 0.22 },
+    "beat": { "speed_mult": 0.90, "cfg_strength": 2.2, "nfe_step": 20, "post_gap": 0.28 }
+  },
+  "default_act": "turn_a",
+  "recommended_reverb": {
+    "style": "warm_room",
+    "decay_sec": 1.6,
+    "wet": 0.16,
+    "pre_delay_ms": 15
+  },
+  "music_brief": {
+    "backing_mode": "lofi_bed",
+    "genre_key": "soft_piano",
+    "suggested_recipe": "monsoon_soft_piano",
+    "target_bpm": 72.0,
+    "key_camelot": "8A",
+    "drum_level_cap": 0.25,
+    "melody_density_cap": 0.10,
+    "ambient": { "rain": 0.020, "vinyl": 0.015 },
+    "ducking": { "depth_db": -7.0, "attack_ms": 20, "release_ms": 320 },
+    "intro_music_lead_sec": 4.0,
+    "outro_music_tail_sec": 6.0
+  }
+}

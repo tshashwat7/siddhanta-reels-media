@@ -1,0 +1,6 @@
+out/
+voices/*
+!voices/README.md
+__pycache__/
+*.pyc
+.hf_cache/

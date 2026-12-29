@@ -1,0 +1,36 @@
+{
+  "name": "whisper_shayari",
+  "content_type": "whisper_shayari",
+  "dict_name": "urdu_shayari",
+  "ref_highpass_hz": 80,
+  "lead_in_sec": 0.25,
+  "trim_thresh": 0.001,
+  "rms_floor": 0.0015,
+  "min_scene_dur_sec": 0.6,
+  "dry_master_af": "highpass=f=90,lowpass=f=7500,equalizer=f=6200:t=q:w=2.0:g=-2.0,acompressor=threshold=-20dB:ratio=1.5:attack=20:release=250:makeup=1.0,alimiter=limit=0.95",
+  "acts": {
+    "whisper": { "speed_mult": 0.85, "cfg_strength": 2.2, "nfe_step": 24, "post_gap": 1.80 },
+    "couplet": { "speed_mult": 0.88, "cfg_strength": 2.3, "nfe_step": 24, "post_gap": 2.20 },
+    "pause": { "speed_mult": 0.84, "cfg_strength": 2.1, "nfe_step": 24, "post_gap": 2.50 }
+  },
+  "default_act": "whisper",
+  "recommended_reverb": {
+    "style": "intimate_hall",
+    "decay_sec": 3.4,
+    "wet": 0.28,
+    "pre_delay_ms": 25
+  },
+  "music_brief": {
+    "backing_mode": "lofi_bed",
+    "genre_key": "rainy_guitar",
+    "suggested_recipe": "emotional_rainy_guitar",
+    "target_bpm": 68.0,
+    "key_camelot": "6A",
+    "drum_level_cap": 0.30,
+    "melody_density_cap": 0.12,
+    "ambient": { "rain": 0.025, "vinyl": 0.015 },
+    "ducking": { "depth_db": -6.5, "attack_ms": 25, "release_ms": 380 },
+    "intro_music_lead_sec": 6.0,
+    "outro_music_tail_sec": 8.0
+  }
+}
