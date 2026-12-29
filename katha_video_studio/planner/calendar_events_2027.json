@@ -1,0 +1,48 @@
+{
+  "events": {
+    "2026-12-30": {
+      "slug": "kalashtami_katha",
+      "title_hi": "मासिक कालाष्टमी व्रत कथा",
+      "deity": "bhairav",
+      "outline": "Lord Shiva manifests as Kalabhairava to humble pride and protect dharma; worship on Ashtami brings fearlessness, discipline, and inner protection."
+    },
+    "2027-01-03": {
+      "slug": "pausha_putrada_ekadashi",
+      "title_hi": "पौष पुत्रदा एकादशी व्रत कथा",
+      "deity": "vishnu",
+      "outline": "King Suketuman of Bhadravati grieves having no heir; guided by sages in the forest, he observes Pausha Putrada Ekadashi with devotion to Lord Vishnu and is blessed with a righteous son."
+    },
+    "2027-01-04": {
+      "slug": "som_pradosh_vrat",
+      "title_hi": "सोम प्रदोष व्रत कथा",
+      "deity": "shiva",
+      "outline": "A devoted Brahmin widow and her son observe Som Pradosh Vrat with unwavering faith; through Lord Shiva's grace, they overcome hardship and find lasting peace."
+    },
+    "2027-01-05": {
+      "slug": "masik_shivaratri_katha",
+      "title_hi": "मासिक शिवरात्रि कथा",
+      "deity": "shiva",
+      "outline": "A humble hunter unknowingly offers bel leaves and water to a Shivalinga through the night, learning that pure, selfless devotion is dearest to Mahadev."
+    }
+  },
+  "evergreen_queue": [
+    {
+      "slug": "gita_karma_yoga",
+      "title_hi": "श्रीमद्भगवद्गीता — कर्मयोग का रहस्य",
+      "deity": "krishna",
+      "outline": "On the battlefield of Kurukshetra, Arjuna is overwhelmed by doubt; Shri Krishna teaches Nishkama Karma—performing one's duty wholeheartedly without anxiety over the fruit."
+    },
+    {
+      "slug": "mahabharata_yaksha_prashna",
+      "title_hi": "महाभारत — यक्ष प्रश्न और धर्म का सार",
+      "deity": "krishna",
+      "outline": "At the enchanted forest lake, Yudhishthira answers the Yaksha's profound questions on patience, dharma, and true wealth with calm wisdom, reviving his brothers."
+    },
+    {
+      "slug": "mahabharata_vidur_niti",
+      "title_hi": "विदुर नीति — शांत मन की शक्ति",
+      "deity": "ganesh",
+      "outline": "Mahatma Vidura counsels King Dhritarashtra that true strength lies not in anger or pride, but in self-control, truthful speech, and compassion."
+    }
+  ]
+}
