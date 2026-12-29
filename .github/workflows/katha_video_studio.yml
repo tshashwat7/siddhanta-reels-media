@@ -1,0 +1,105 @@
+name: Katha Video Studio (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Job folder inside katha_video_studio/jobs/ (e.g. audition_vrat_katha_001)"
+        required: true
+        default: "audition_vrat_katha_001"
+        type: string
+      indic_audio_run_id:
+        description: "GitHub Actions Run ID from 'Indic Audio Studio (Manual)' containing voice_dry.wav + voice_manifest.json"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-katha-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout katha-video-studio branch (hard-coded ref)
+        uses: actions/checkout@v4
+        with:
+          ref: katha-video-studio
+
+      - name: Install FFmpeg and Devanagari fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fontconfig
+          fc-cache -f
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        working-directory: katha_video_studio
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Download voice_dry.wav + voice_manifest.json from Indic Audio Studio run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.indic_audio_run_id }}
+        run: |
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid indic_audio_run_id: must be numeric" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/audio_bundle
+          gh run download "$RUN_ID" --dir /tmp/audio_bundle
+
+      - name: Validate inputs and build 1080p Katha video
+        working-directory: katha_video_studio
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_IMAGE_MODEL: "@cf/black-forest-labs/flux-2-klein-4b"
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          python -u - <<'PY'
+          import os, pathlib, re, subprocess, sys
+
+          job_id = os.environ["JOB_ID"].strip()
+          if not re.fullmatch(r"[A-Za-z0-9._-]+", job_id):
+              sys.exit(f"Invalid JOB_ID: {job_id}")
+
+          prompts = pathlib.Path("jobs") / job_id / "visual_prompts.json"
+          if not prompts.is_file():
+              sys.exit(f"Missing visual_prompts.json: {prompts}")
+
+          manifests = list(pathlib.Path("/tmp/audio_bundle").rglob("voice_manifest.json"))
+          if not manifests:
+              sys.exit("No voice_manifest.json found in downloaded Indic Audio Studio artifact.")
+          manifest = manifests[0]
+
+          cmd = [
+              sys.executable, "-u", "engine/katha_video_builder.py",
+              "--manifest", str(manifest),
+              "--prompts", str(prompts),
+              "--out-dir", str(pathlib.Path("out") / job_id),
+          ]
+          anchor = pathlib.Path("anchors/bhakti_style.png")
+          if anchor.is_file():
+              cmd += ["--anchor", str(anchor)]
+          for ext in ("wav", "mp3"):
+              drone = pathlib.Path(f"assets/tanpura_drone.{ext}")
+              if drone.is_file():
+                  cmd += ["--drone", str(drone)]
+                  break
+
+          subprocess.run(cmd, check=True)
+          PY
+
+      - name: Upload 1080p Katha MP4 and generated frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: katha-video-${{ inputs.job_id }}-${{ github.run_number }}
+          path: katha_video_studio/out/**
+          retention-days: 14
