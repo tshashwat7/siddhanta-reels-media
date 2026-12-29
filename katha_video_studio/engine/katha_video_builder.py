@@ -286,7 +286,7 @@ def main() -> None:
         build_final_audio(voice_wav, master_audio, total_dur, manifest, args.drone)
 
         # 5. Stitch xfade timeline + burn Devanagari subtitles + mux audio
-        final_mp4 = args.out_dir / f"{manifest['job_id']}_1080p.mp4"
+        final_mp4 = (args.out_dir / f"{manifest['job_id']}_1080p.mp4").resolve()
         inputs: list[str] = []
         for cp in clip_paths:
             inputs.extend(["-i", str(cp)])
