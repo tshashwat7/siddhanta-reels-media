@@ -71,8 +71,7 @@ jobs:
               sys.exit(f"Invalid JOB_ID: {job_id}")
 
           prompts = pathlib.Path("jobs") / job_id / "visual_prompts.json"
-          if not prompts.is_file():
-              sys.exit(f"Missing visual_prompts.json: {prompts}")
+          clips_dir = pathlib.Path("jobs") / job_id / "clips"
 
           manifests = list(pathlib.Path("/tmp/audio_bundle").rglob("voice_manifest.json"))
           if not manifests:
@@ -82,9 +81,12 @@ jobs:
           cmd = [
               sys.executable, "-u", "engine/katha_video_builder.py",
               "--manifest", str(manifest),
-              "--prompts", str(prompts),
               "--out-dir", str(pathlib.Path("out") / job_id),
           ]
+          if prompts.is_file():
+              cmd += ["--prompts", str(prompts)]
+          if clips_dir.is_dir():
+              cmd += ["--clips-dir", str(clips_dir)]
           anchor = pathlib.Path("anchors/bhakti_style.png")
           if anchor.is_file():
               cmd += ["--anchor", str(anchor)]
