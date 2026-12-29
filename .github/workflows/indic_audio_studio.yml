@@ -1,0 +1,115 @@
+name: Indic Audio Studio (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      script_path:
+        description: "Relative path inside scripts_inbox/ (e.g. scripts_inbox/audition_whisper_shayari.json)"
+        required: true
+        default: "scripts_inbox/audition_whisper_shayari.json"
+        type: string
+      nfe_step:
+        description: "Optional override (16 = fast draft; leave blank for per-act profile defaults)"
+        required: false
+        default: "16"
+        type: string
+      tempo:
+        description: "Global tempo multiplier (0.80 - 1.12)"
+        required: false
+        default: "1.00"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  synthesize-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HOME: ${{ github.workspace }}/.hf_cache
+      TOKENIZERS_PARALLELISM: "false"
+      PYTHONUNBUFFERED: "1"
+      TORCH_COMPILE_DISABLE: "1"
+
+    steps:
+      - name: Checkout indic-audio-studio branch (hard-coded ref)
+        uses: actions/checkout@v4
+        with:
+          ref: indic-audio-studio
+
+      # Uncomment once you create a private repo for personal ref_voice.wav clips:
+      # - name: Checkout private reference voices
+      #   uses: actions/checkout@v4
+      #   with:
+      #     repository: <your-username>/<private-voices-repo>
+      #     token: ${{ secrets.VOICES_REPO_TOKEN }}
+      #     path: indic_audio_studio/voices
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Hugging Face weights (reuses main's indicf5-v1 cache)
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.HF_HOME }}
+          key: indicf5-v1
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Install pinned CPU PyTorch and IndicF5
+        run: |
+          python -m pip install --upgrade --no-cache-dir pip
+          pip install --no-cache-dir torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          printf "torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\ntransformers==4.49.0\npyarrow>=15.0.0,<19.0.0\ndatasets>=3.0.0,<3.7.0\n" > /tmp/constraints.txt
+          pip install --no-cache-dir -c /tmp/constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+            "transformers==4.49.0" "pyarrow>=15.0.0,<19.0.0" "datasets>=3.0.0,<3.7.0" soundfile huggingface_hub \
+            "git+https://github.com/ai4bharat/IndicF5.git"
+
+      - name: Validate inputs and synthesize voice_dry.wav + voice_manifest.json
+        working-directory: indic_audio_studio
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SCRIPT_PATH: ${{ inputs.script_path }}
+          NFE_STEP: ${{ inputs.nfe_step }}
+          TEMPO: ${{ inputs.tempo }}
+        run: |
+          python -u - <<'PY'
+          import os, pathlib, subprocess, sys
+
+          root = pathlib.Path("scripts_inbox").resolve()
+          target = pathlib.Path(os.environ["SCRIPT_PATH"]).resolve()
+          if not target.is_relative_to(root) or not target.is_file():
+              sys.exit(f"Invalid SCRIPT_PATH (must be an existing file under scripts_inbox/): {target}")
+
+          tempo = float(os.environ["TEMPO"])
+          if not (0.80 <= tempo <= 1.12):
+              sys.exit(f"TEMPO out of bounds (0.80-1.12): {tempo}")
+
+          cmd = [
+              sys.executable, "-u", "engine/synthesize_studio.py",
+              "--script", str(target),
+              "--tempo", f"{tempo:.2f}",
+          ]
+
+          nfe_raw = os.environ.get("NFE_STEP", "").strip()
+          if nfe_raw:
+              nfe = int(nfe_raw)
+              if not (8 <= nfe <= 64):
+                  sys.exit(f"NFE_STEP out of bounds (8-64): {nfe}")
+              cmd += ["--nfe-step", str(nfe)]
+
+          subprocess.run(cmd, check=True)
+          PY
+
+      - name: Upload voice_dry.wav + voice_manifest.json artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: indic-studio-audio-${{ github.run_number }}
+          path: indic_audio_studio/out/**
+          retention-days: 14
