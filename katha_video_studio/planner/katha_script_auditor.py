@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -126,11 +127,20 @@ def llm_audit_and_fix(
     if not r.ok:
         raise RuntimeError(f"Cloudflare LLM HTTP {r.status_code}: {r.text[:600]}")
 
-    raw = str(r.json().get("result", {}).get("response", "")).strip()
+    resp = r.json().get("result", {}).get("response", "")
+    if isinstance(resp, dict):
+        return resp
+
+    raw = str(resp).strip()
     match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
     if not match:
         raise RuntimeError(f"Auditor LLM did not return JSON:\n{raw[:500]}")
-    return json.loads(match.group(0))
+
+    block = match.group(0)
+    try:
+        return json.loads(block)
+    except json.JSONDecodeError:
+        return ast.literal_eval(block)
 
 
 def main() -> None:

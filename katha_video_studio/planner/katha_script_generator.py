@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as dt
 import json
 import os
@@ -80,12 +81,25 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> list[dict[str
     if not r.ok:
         raise RuntimeError(f"Cloudflare LLM HTTP {r.status_code}: {r.text[:600]}")
 
-    raw = str(r.json().get("result", {}).get("response", "")).strip()
-    # Extract JSON array cleanly even if wrapped in markdown fences
+    resp = r.json().get("result", {}).get("response", "")
+    if isinstance(resp, list) and resp:
+        return resp
+    if isinstance(resp, dict):
+        for key in ("scenes", "items", "story"):
+            if isinstance(resp.get(key), list) and resp[key]:
+                return resp[key]
+
+    raw = str(resp).strip()
     match = re.search(r"\[.*\]", raw, flags=re.DOTALL)
     if not match:
         raise RuntimeError(f"LLM did not return a JSON array:\n{raw[:500]}")
-    items = json.loads(match.group(0))
+
+    block = match.group(0)
+    try:
+        items = json.loads(block)
+    except json.JSONDecodeError:
+        items = ast.literal_eval(block)
+
     if not isinstance(items, list) or not items:
         raise RuntimeError("Parsed LLM output is empty.")
     return items
