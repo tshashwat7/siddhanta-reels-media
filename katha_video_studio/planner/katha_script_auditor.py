@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Stage 0.5: Two-layer deterministic + LLM auditor for generated Katha scripts."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import requests
+
+PLANNER_DIR = Path(__file__).resolve().parent
+
+LATIN_RE = re.compile(r"[A-Za-z]+")
+DIGIT_RE = re.compile(r"\d+")
+MULTISPACE_RE = re.compile(r"\s+")
+
+
+def deterministic_clean_hindi(text: str) -> tuple[str, list[str]]:
+    """Apply safe mechanical punctuation & formatting fixes for IndicF5 + Devanagari captions."""
+    notes: list[str] = []
+    cleaned = text.strip()
+
+    # Normalize dashes and quotes
+    cleaned = cleaned.replace("—", ", ").replace("–", " से ").replace('"', "").replace("'", "")
+    cleaned = MULTISPACE_RE.sub(" ", cleaned).strip()
+
+    # Replace trailing Western full stop with Devanagari purna viram
+    if cleaned.endswith("."):
+        cleaned = cleaned[:-1].rstrip() + "।"
+        notes.append("Replaced trailing '.' with '।'.")
+    elif cleaned and cleaned[-1] not in ("।", "?", "!"):
+        cleaned += "।"
+        notes.append("Added missing trailing '।'.")
+
+    # Replace mid-sentence Western periods with purna viram
+    if "." in cleaned:
+        cleaned = cleaned.replace(".", "।")
+        notes.append("Converted mid-sentence '.' to '।'.")
+
+    # Clean spacing before punctuation
+    cleaned = re.sub(r"\s+([,।?!])", r"\1", cleaned)
+    cleaned = re.sub(r",([^\s])", r", \1", cleaned)
+
+    if LATIN_RE.search(cleaned):
+        notes.append(f"WARNING: Latin/English text detected: {LATIN_RE.findall(cleaned)}")
+    if DIGIT_RE.search(cleaned):
+        notes.append(f"WARNING: Raw digits detected: {DIGIT_RE.findall(cleaned)}")
+
+    words = cleaned.split()
+    if len(words) < 6:
+        notes.append(f"WARNING: Very short scene ({len(words)} words) — risk of short IndicF5 clip.")
+    elif len(words) > 28:
+        notes.append(f"WARNING: Long scene ({len(words)} words) — risk of IndicF5 cadence drift.")
+
+    return cleaned, notes
+
+
+def llm_audit_and_fix(
+    audio_script: dict[str, Any],
+    visual_prompts: dict[str, Any],
+    topic_meta: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Run a strict low-temperature Cloudflare LLM critic over story lore, Hindi grammar, and punctuation."""
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
+    token = os.getenv("CLOUDFLARE_API_TOKEN")
+    if not account_id or not token:
+        raise RuntimeError("Missing CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN.")
+
+    model = os.getenv("CLOUDFLARE_LLM_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    # Only send narration/moral scenes to the LLM; keep verified shloka_bank invocation untouchable
+    editable_scenes = [
+        {
+            "tag": sc["tag"],
+            "act": sc["act"],
+            "hindi_text": sc["text"],
+            "visual_prompt": visual_prompts.get("scenes", {}).get(sc["tag"], ""),
+        }
+        for sc in audio_script["scenes"]
+        if sc["tag"] != "invocation_01"
+    ]
+
+    sys_prompt = (
+        "You are a strict Senior Hindi Katha Editor and Hindu festival fact-checker. "
+        "Audit the provided Vrat Katha / Gita / Mahabharata script and visual prompts for:\n"
+        "1. Festival & lore accuracy (matches the required title, deity, and traditional story outline).\n"
+        "2. Pure, natural, respectful Devanagari Hindi (fix wrong gender/verb agreement, awkward translations, "
+        "remove any English words or numeric digits by spelling numbers in Hindi words).\n"
+        "3. Spoken TTS punctuation: insert natural breath commas (,) and end sentences with '।'. Keep each scene 12-24 words.\n"
+        "4. Visual alignment: ensure each English visual_prompt accurately illustrates its Hindi line with no text/captions.\n\n"
+        "Return ONLY valid JSON with this exact schema:\n"
+        "{\n"
+        '  "status": "PASS" | "FIXED" | "FAIL",\n'
+        '  "festival_match": true | false,\n'
+        '  "issues_found": ["short description of each issue found and fixed"],\n'
+        '  "corrected_scenes": [{"tag": "...", "hindi_text": "...", "visual_prompt": "..."}]\n'
+        "}"
+    )
+
+    user_payload = {
+        "expected_title_hi": visual_prompts.get("title_hi", ""),
+        "expected_event": topic_meta or {},
+        "scenes": editable_scenes,
+    }
+
+    r = requests.post(
+        url,
+        headers=headers,
+        json={
+            "messages": [
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+            ],
+            "max_tokens": 2600,
+            "temperature": 0.1,
+        },
+        timeout=120,
+    )
+    if not r.ok:
+        raise RuntimeError(f"Cloudflare LLM HTTP {r.status_code}: {r.text[:600]}")
+
+    raw = str(r.json().get("result", {}).get("response", "")).strip()
+    match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
+    if not match:
+        raise RuntimeError(f"Auditor LLM did not return JSON:\n{raw[:500]}")
+    return json.loads(match.group(0))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Audit and auto-correct a generated Katha job folder.")
+    parser.add_argument("--job-dir", type=Path, required=True, help="Folder containing <job_id>.json and visual_prompts.json")
+    parser.add_argument("--date", type=str, default=None, help="Optional YYYY-MM-DD to cross-check against calendar_events_2027.json")
+    parser.add_argument("--skip-llm", action="store_true", help="Run only Layer 1 deterministic checks (0 Neurons)")
+    args = parser.parse_args()
+
+    prompts_path = args.job_dir / "visual_prompts.json"
+    if not prompts_path.is_file():
+        sys.exit(f"Missing visual_prompts.json in {args.job_dir}")
+
+    visual_prompts = json.loads(prompts_path.read_text(encoding="utf-8"))
+    job_id = visual_prompts["job_id"]
+    script_path = args.job_dir / f"{job_id}.json"
+    if not script_path.is_file():
+        sys.exit(f"Missing audio script: {script_path}")
+
+    audio_script = json.loads(script_path.read_text(encoding="utf-8"))
+    shlokas = json.loads((PLANNER_DIR / "shloka_bank.json").read_text(encoding="utf-8"))
+
+    topic_meta = None
+    cal_path = PLANNER_DIR / "calendar_events_2027.json"
+    if args.date and cal_path.is_file():
+        cal = json.loads(cal_path.read_text(encoding="utf-8"))
+        topic_meta = cal.get("events", {}).get(args.date)
+
+    # Back up raw drafts once before modifying
+    raw_backup = args.job_dir / f"{job_id}.raw.json"
+    if not raw_backup.exists():
+        raw_backup.write_text(script_path.read_text(encoding="utf-8"), encoding="utf-8")
+
+    report: dict[str, Any] = {"job_id": job_id, "layer1_notes": {}, "layer2_audit": None}
+
+    # --- Layer 2: Strict LLM Fact, Grammar & Punctuation Critic ---
+    if not args.skip_llm:
+        print(f"[Layer 2] Auditing lore, Hindi grammar & punctuation for {job_id}...", flush=True)
+        audit = llm_audit_and_fix(audio_script, visual_prompts, topic_meta)
+        report["layer2_audit"] = {
+            "status": audit.get("status"),
+            "festival_match": audit.get("festival_match"),
+            "issues_found": audit.get("issues_found", []),
+        }
+        if audit.get("status") == "FAIL" or audit.get("festival_match") is False:
+            (args.job_dir / "audit_report.json").write_text(
+                json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            sys.exit(f"AUDIT FAILED for {job_id}. Review {args.job_dir / 'audit_report.json'}")
+
+        fix_map = {item["tag"]: item for item in audit.get("corrected_scenes", []) if "tag" in item}
+        for sc in audio_script["scenes"]:
+            tag = sc["tag"]
+            if tag == "invocation_01" or tag not in fix_map:
+                continue
+            sc["text"] = str(fix_map[tag]["hindi_text"]).strip()
+            if fix_map[tag].get("visual_prompt"):
+                visual_prompts["scenes"][tag] = str(fix_map[tag]["visual_prompt"]).strip()
+
+    # --- Layer 1: Deterministic Gate (runs AFTER LLM so final output is 100% clean) ---
+    print(f"[Layer 1] Running deterministic punctuation, shloka-lock & tag checks...", flush=True)
+    valid_shlokas = set(shlokas.values())
+    for sc in audio_script["scenes"]:
+        tag = sc["tag"]
+        if tag == "invocation_01":
+            if sc["text"] not in valid_shlokas:
+                report["layer1_notes"][tag] = ["WARNING: invocation_01 is not in verified shloka_bank.json."]
+            continue
+        cleaned, notes = deterministic_clean_hindi(sc["text"])
+        sc["text"] = cleaned
+        if notes:
+            report["layer1_notes"][tag] = notes
+        if tag not in visual_prompts.get("scenes", {}):
+            report["layer1_notes"].setdefault(tag, []).append("WARNING: Missing matching visual_prompt.")
+
+    # Save audited files + audit report
+    script_path.write_text(json.dumps(audio_script, ensure_ascii=False, indent=2), encoding="utf-8")
+    prompts_path.write_text(json.dumps(visual_prompts, ensure_ascii=False, indent=2), encoding="utf-8")
+    report_path = args.job_dir / "audit_report.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    issues = len((report["layer2_audit"] or {}).get("issues_found", [])) + len(report["layer1_notes"])
+    print(f"AUDIT COMPLETE ({issues} note(s)/fix(es)) -> {report_path}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
