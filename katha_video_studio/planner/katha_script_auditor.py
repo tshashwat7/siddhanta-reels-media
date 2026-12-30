@@ -78,8 +78,8 @@ def deterministic_clean_visual(prompt: str, character_sheet: dict[str, str]) -> 
 
     lower = cleaned.lower()
     found_crowds = [t for t in CROWD_TERMS if t in lower]
-    if found_crowds:
-        notes.append(f"WARNING: Forbidden crowd term(s) remain in visual_prompt: {found_crowds}")
+    if found_crowds and not any(ok in lower for ok in ("silhouette", "rear-view", "distant view", "from behind")):
+        notes.append(f"WARNING: Close-up crowd term(s) remain in visual_prompt: {found_crowds}")
 
     found_hands = [t for t in HAND_RISK_TERMS if t in lower]
     if found_hands:

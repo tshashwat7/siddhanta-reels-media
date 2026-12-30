@@ -30,6 +30,11 @@ FLUX_SAFETY_SUFFIX = (
     "single clear focal point, anatomically accurate hands, distinct separate figures, "
     "clean Indian storybook gouache illustration, no text, no border"
 )
+BROLL_KEYS = (
+    "temple_sanctum", "ganga_sunrise", "lotus_pond", "shiva_lingam",
+    "vishnu_lotus", "tulsi_courtyard", "sacred_yajna", "peepal_tree",
+    "palace_archway", "floating_diya",
+)
 
 
 def resolve_topic(target_date: dt.date, cal: dict[str, Any]) -> dict[str, Any]:
@@ -77,8 +82,8 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> tuple[dict[st
         "STRICT RULES:\n"
         "1. hindi_text: 1-2 warm, natural, respectful Devanagari sentences (14-24 words max, no digits, end with '।'). "
         "The final item must have act='moral' summarizing the spiritual takeaway.\n"
-        "2. Max 1-2 characters per scene. STRICTLY FORBID crowds, villagers, groups of sages, or celebrating subjects. "
-        "Use temple/courtyard architecture, flags, diyas, and nature for celebration or passage-of-time scenes.\n"
+        "2. Max 1-2 characters for close/medium scenes. Crowds are ALLOWED ONLY as wide distant shots or "
+        "rear-view silhouettes of devotees in a temple/courtyard (never close-up crowds).\n"
         "3. NO proper character names in visual_prompt. Always reuse exact descriptive phrases from character_sheet, "
         "and ALWAYS include 'clean-shaven' for female characters and children.\n"
         "4. Hand-safe poses ONLY: hands resting on knees, palms joined in namaste, or wide scenic framing. "
@@ -89,7 +94,10 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> tuple[dict[st
         "(e.g., 'prince': 'clean-shaven 8-year-old Indian boy prince in simple saffron kurta, no beard').\n"
         "7. NEVER depict childbirth, baby cradles, holding infants, or close-up multi-armed deities. "
         "Represent birth/blessings with symbolic zero-human B-roll (a glowing lotus blooming in a palace courtyard fountain at sunrise, or a golden temple diya). "
-        "Represent deity darshan ONLY as a wide distant temple sanctum silhouette."
+        "Represent deity darshan ONLY as a wide distant temple sanctum silhouette.\n"
+        f"8. Optional 'reuse_broll' key: for ~30-40% of scenes (blessings, transitions, prayers, passage of time), "
+        f"set \"reuse_broll\" to one of {list(BROLL_KEYS)} instead of inventing a new human scene. "
+        f"Leave \"reuse_broll\" as null for unique character-action scenes."
     )
     user_prompt = (
         f"Topic: {topic['title_hi']}\n"
@@ -178,6 +186,7 @@ def main() -> None:
         )
     }
 
+    broll_scenes: dict[str, str] = {"invocation_01": "temple_sanctum"}
     for idx, item in enumerate(story_items, 1):
         act = "moral" if (item.get("act") == "moral" or idx == len(story_items)) else "narration"
         tag = f"moral_{idx:02d}" if act == "moral" else f"katha_{idx:02d}"
@@ -188,6 +197,9 @@ def main() -> None:
             "text": str(item["hindi_text"]).strip(),
         })
         visual_scenes[tag] = str(item["visual_prompt"]).strip()
+        rb = str(item.get("reuse_broll") or "").strip()
+        if rb in BROLL_KEYS:
+            broll_scenes[tag] = rb
 
     audio_script = {
         "job_id": job_id,
@@ -206,6 +218,7 @@ def main() -> None:
         "negative_prompt": NEGATIVE_PROMPT,
         "flux_safety_suffix": FLUX_SAFETY_SUFFIX,
         "character_sheet": character_sheet,
+        "broll_scenes": broll_scenes,
         "scenes": visual_scenes,
     }
 

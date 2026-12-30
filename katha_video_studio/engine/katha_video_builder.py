@@ -156,6 +156,52 @@ def generate_scene_image(
     return base64.b64decode(encoded)
 
 
+HUMAN_KEYWORDS = ("king", "queen", "prince", "boy", "girl", "woman", "man", "sage", "rishi", "priest", "devotee")
+
+
+def audit_frame_with_vision(raw_png_bytes: bytes, scene_desc: str, timeout: int = 60) -> tuple[bool, str]:
+    """Stage 1B: Use Cloudflare Llama 3.2 11B Vision to catch beard-bleed, extra hands, or wrong subjects."""
+    account_id, token = _cf_credentials()
+    model = os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/meta/llama-3.2-11b-vision-instruct")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    b64_img = base64.b64encode(raw_png_bytes).decode("ascii")
+    prompt = (
+        f"Expected scene: {scene_desc}\n"
+        "Inspect this illustration strictly for major defects:\n"
+        "1. Bearded woman or bearded young child.\n"
+        "2. Severely deformed/extra hands, extra heads, or fused bodies.\n"
+        "3. Completely wrong subject gender/count (e.g., two women when a single king was requested).\n"
+        "Reply ONLY with valid JSON: {\"pass\": true/false, \"reason\": \"short reason\"}"
+    )
+    payload = {
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64_img}"}},
+                ],
+            }
+        ],
+        "max_tokens": 120,
+        "temperature": 0.0,
+    }
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        if not r.ok:
+            return True, f"vision_http_{r.status_code}"
+        raw = str(r.json().get("result", {}).get("response", "")).strip()
+        start, end = raw.find("{"), raw.rfind("}")
+        if start != -1 and end != -1:
+            data = json.loads(raw[start : end + 1])
+            return bool(data.get("pass", True)), str(data.get("reason", ""))
+    except Exception as exc:
+        return True, f"vision_skipped:{exc}"
+    return True, "ok"
+
+
 def save_clean_png(raw_bytes: bytes, dest: Path) -> str:
     with Image.open(BytesIO(raw_bytes)) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
@@ -300,6 +346,9 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory")
     parser.add_argument("--anchor", type=Path, default=None, help="Optional style anchor PNG")
     parser.add_argument("--drone", type=Path, default=None, help="Optional looping tanpura drone audio")
+    parser.add_argument("--broll-dir", type=Path, default=Path("assets/broll_bank"), help="Cached devotional B-roll PNG folder")
+    parser.add_argument("--overlay", type=Path, default=Path("assets/golden_embers.mp4"), help="Optional looping black-bg particle overlay")
+    parser.add_argument("--skip-vision-audit", action="store_true", help="Skip Stage 1B Vision Critic on human frames")
     parser.add_argument("--overwrite-images", action="store_true", help="Regenerate existing scene images")
     args = parser.parse_args()
 
@@ -318,6 +367,7 @@ def main() -> None:
     flux_safety_suffix = str(prompts_cfg.get("flux_safety_suffix", "")).strip()
     job_seed = deterministic_seed(manifest["job_id"])
     prompt_map: dict[str, str] = dict(prompts_cfg.get("scenes", {}))
+    broll_map: dict[str, str] = dict(prompts_cfg.get("broll_scenes", {}))
 
     scenes = manifest.get("scenes", [])
     if not scenes:
@@ -341,6 +391,15 @@ def main() -> None:
             scene_sources.append(("video", pre_clip.resolve()))
             continue
 
+        # 1a. Reuse cached B-roll PNG if tagged and present (0 Neurons)
+        broll_key = broll_map.get(tag)
+        if broll_key and args.broll_dir and args.broll_dir.is_dir():
+            broll_png = args.broll_dir / f"{broll_key}.png"
+            if broll_png.is_file():
+                print(f"[{idx}/{len(scenes)}] Reusing cached B-roll: {broll_png.name} (0 Neurons)", flush=True)
+                scene_sources.append(("image", broll_png.resolve()))
+                continue
+
         img_dest = frames_dir / f"{idx:02d}_{tag}.png"
         if img_dest.exists() and not args.overwrite_images:
             print(f"[{idx}/{len(scenes)}] Reuse frame: {img_dest.name}", flush=True)
@@ -355,14 +414,29 @@ def main() -> None:
             print(f"   Prompt -> {scene_desc}", flush=True)
 
         full_prompt = f"{scene_desc}. {style_prefix}".strip()
-        print(f"[{idx}/{len(scenes)}] Generating FLUX.2 Klein 4B frame for [{tag}]...", flush=True)
-        raw = generate_scene_image(
-            full_prompt,
-            negative_prompt=negative,
-            flux_safety_suffix=flux_safety_suffix,
-            seed=job_seed,
-            anchor_path=args.anchor,
-        )
+        has_human = any(k in scene_desc.lower() for k in HUMAN_KEYWORDS)
+        max_tries = 3 if (has_human and not args.skip_vision_audit) else 1
+
+        raw = b""
+        for gen_try in range(1, max_tries + 1):
+            print(f"[{idx}/{len(scenes)}] Generating frame for [{tag}] (try {gen_try}/{max_tries})...", flush=True)
+            raw = generate_scene_image(
+                full_prompt,
+                negative_prompt=negative,
+                flux_safety_suffix=flux_safety_suffix,
+                seed=job_seed + idx + (gen_try - 1) * 101,
+                anchor_path=args.anchor,
+            )
+            if not has_human or args.skip_vision_audit or gen_try == max_tries:
+                break
+            passed, reason = audit_frame_with_vision(raw, scene_desc)
+            if passed:
+                print(f"   Vision Audit PASS ({reason})", flush=True)
+                break
+            print(f"   Vision Audit REJECTED ({reason}) -> regenerating...", flush=True)
+            full_prompt = f"{scene_desc}, strictly accurate anatomy and gender. {style_prefix}".strip()
+            time.sleep(1.5)
+
         dims = save_clean_png(raw, img_dest)
         print(f"   OK -> {img_dest.name} ({dims})", flush=True)
         scene_sources.append(("image", img_dest))
@@ -417,19 +491,31 @@ def main() -> None:
         audio_idx = len(clip_paths)
         inputs.extend(["-i", str(master_audio)])
 
+        overlay_idx = None
+        if args.overlay and args.overlay.is_file():
+            overlay_idx = len(clip_paths) + 1
+            inputs.extend(["-stream_loop", "-1", "-i", str(args.overlay)])
+
         filter_parts: list[str] = []
-        if len(clip_paths) == 1:
-            filter_parts.append("[0:v]ass=captions.ass,format=yuv420p[outv]")
+        prev = "0:v"
+        for i in range(1, len(clip_paths)):
+            nxt = f"xf{i}"
+            filter_parts.append(
+                f"[{prev}][{i}:v]xfade=transition=fade:duration={fade_sec:.3f}:offset={cuts[i]:.3f}[{nxt}]"
+            )
+            prev = nxt
+
+        if overlay_idx is not None:
+            filter_parts.append(
+                f"[{overlay_idx}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+                f"crop={WIDTH}:{HEIGHT},fps={FPS},format=yuv420p[ovl]"
+            )
+            filter_parts.append(
+                f"[{prev}][ovl]blend=all_mode=screen:all_opacity=0.35:shortest=1,"
+                f"vignette=PI/5,ass=captions.ass,format=yuv420p[outv]"
+            )
         else:
-            prev = "0:v"
-            for i in range(1, len(clip_paths)):
-                nxt = f"xf{i}"
-                offset = cuts[i]
-                filter_parts.append(
-                    f"[{prev}][{i}:v]xfade=transition=fade:duration={fade_sec:.3f}:offset={offset:.3f}[{nxt}]"
-                )
-                prev = nxt
-            filter_parts.append(f"[{prev}]ass=captions.ass,format=yuv420p[outv]")
+            filter_parts.append(f"[{prev}]vignette=PI/5,ass=captions.ass,format=yuv420p[outv]")
 
         cmd = [
             "ffmpeg", "-y", "-nostdin", "-v", "error",
