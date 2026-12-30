@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 0.5: Two-layer deterministic + LLM auditor for generated Katha scripts."""
+"""Stage 0.5: Two-layer deterministic + LLM auditor for Hindi narration and visual prompts."""
 
 from __future__ import annotations
 
@@ -19,18 +19,20 @@ PLANNER_DIR = Path(__file__).resolve().parent
 LATIN_RE = re.compile(r"[A-Za-z]+")
 DIGIT_RE = re.compile(r"\d+")
 MULTISPACE_RE = re.compile(r"\s+")
+SCENE_LABEL_RE = re.compile(r"^(?:Scene\s*\d+\s*[:\-]\s*)", flags=re.IGNORECASE)
+
+CROWD_TERMS = ("crowd", "villagers", "subjects", "group of", "people rejoicing", "gathering", "army")
+HAND_RISK_TERMS = ("holding baby", "holding infant", "cradling", "embracing", "hugging")
+FEMALE_CHILD_RE = re.compile(r"(?<!clean-shaven\s)\b(woman|queen|goddess|girl|child)\b", flags=re.IGNORECASE)
 
 
 def deterministic_clean_hindi(text: str) -> tuple[str, list[str]]:
     """Apply safe mechanical punctuation & formatting fixes for IndicF5 + Devanagari captions."""
     notes: list[str] = []
     cleaned = text.strip()
-
-    # Normalize dashes and quotes
     cleaned = cleaned.replace("—", ", ").replace("–", " से ").replace('"', "").replace("'", "")
     cleaned = MULTISPACE_RE.sub(" ", cleaned).strip()
 
-    # Replace trailing Western full stop with Devanagari purna viram
     if cleaned.endswith("."):
         cleaned = cleaned[:-1].rstrip() + "।"
         notes.append("Replaced trailing '.' with '।'.")
@@ -38,12 +40,10 @@ def deterministic_clean_hindi(text: str) -> tuple[str, list[str]]:
         cleaned += "।"
         notes.append("Added missing trailing '।'.")
 
-    # Replace mid-sentence Western periods with purna viram
     if "." in cleaned:
         cleaned = cleaned.replace(".", "।")
         notes.append("Converted mid-sentence '.' to '।'.")
 
-    # Clean spacing before punctuation
     cleaned = re.sub(r"\s+([,।?!])", r"\1", cleaned)
     cleaned = re.sub(r",([^\s])", r", \1", cleaned)
 
@@ -61,12 +61,36 @@ def deterministic_clean_hindi(text: str) -> tuple[str, list[str]]:
     return cleaned, notes
 
 
+def deterministic_clean_visual(prompt: str, character_sheet: dict[str, str]) -> tuple[str, list[str]]:
+    """Enforce clean-shaven descriptors, strip stray labels, and flag crowd/hand-risk wording."""
+    notes: list[str] = []
+    cleaned = prompt.strip().strip('"\'[]()')
+    cleaned = SCENE_LABEL_RE.sub("", cleaned)
+    cleaned = MULTISPACE_RE.sub(" ", cleaned).strip()
+
+    # Auto-inject 'clean-shaven' before female/child nouns to prevent beard-bleed
+    if FEMALE_CHILD_RE.search(cleaned):
+        cleaned = FEMALE_CHILD_RE.sub(r"clean-shaven \1", cleaned)
+        notes.append("Auto-injected 'clean-shaven' before female/child subject.")
+
+    lower = cleaned.lower()
+    found_crowds = [t for t in CROWD_TERMS if t in lower]
+    if found_crowds:
+        notes.append(f"WARNING: Forbidden crowd term(s) remain in visual_prompt: {found_crowds}")
+
+    found_hands = [t for t in HAND_RISK_TERMS if t in lower]
+    if found_hands:
+        notes.append(f"WARNING: Risky hand-contact term(s) remain in visual_prompt: {found_hands}")
+
+    return cleaned, notes
+
+
 def llm_audit_and_fix(
     audio_script: dict[str, Any],
     visual_prompts: dict[str, Any],
     topic_meta: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """Run a strict low-temperature Cloudflare LLM critic over story lore, Hindi grammar, and punctuation."""
+    """Run a strict low-temperature Cloudflare LLM critic over story lore, Hindi grammar, and visual guardrails."""
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
     token = os.getenv("CLOUDFLARE_API_TOKEN")
     if not account_id or not token:
@@ -76,7 +100,6 @@ def llm_audit_and_fix(
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
-    # Only send narration/moral scenes to the LLM; keep verified shloka_bank invocation untouchable
     editable_scenes = [
         {
             "tag": sc["tag"],
@@ -89,13 +112,17 @@ def llm_audit_and_fix(
     ]
 
     sys_prompt = (
-        "You are a strict Senior Hindi Katha Editor and Hindu festival fact-checker. "
+        "You are a strict Senior Hindi Katha Editor, Hindu festival fact-checker, and AI Art Director. "
         "Audit the provided Vrat Katha / Gita / Mahabharata script and visual prompts for:\n"
         "1. Festival & lore accuracy (matches the required title, deity, and traditional story outline).\n"
-        "2. Pure, natural, respectful Devanagari Hindi (fix wrong gender/verb agreement, awkward translations, "
-        "remove any English words or numeric digits by spelling numbers in Hindi words).\n"
-        "3. Spoken TTS punctuation: insert natural breath commas (,) and end sentences with '।'. Keep each scene 12-24 words.\n"
-        "4. Visual alignment: ensure each English visual_prompt accurately illustrates its Hindi line with no text/captions.\n\n"
+        "2. Pure, natural, respectful Devanagari Hindi (fix wrong gender/verb agreement, remove English/digits, "
+        "insert natural breath commas ',' and end sentences with '।', 12-24 words per scene).\n"
+        "3. Visual prompt guardrails:\n"
+        "   - Strip ALL proper character names and replace them with exact descriptors from character_sheet.\n"
+        "   - Cap subjects at 1-2 per scene. Convert ANY crowd/villager/celebration scene into architectural "
+        "     or symbolic B-roll (temple courtyard, glowing diyas, flags, lotus pond, zero humans).\n"
+        "   - Enforce 'clean-shaven' for all women, queens, goddesses, and children.\n"
+        "   - Replace holding/cradling infants or hugging with hand-safe poses (cradle, namaste, seated side-by-side).\n\n"
         "Return ONLY valid JSON with this exact schema:\n"
         "{\n"
         '  "status": "PASS" | "FIXED" | "FAIL",\n'
@@ -108,9 +135,11 @@ def llm_audit_and_fix(
     user_payload = {
         "expected_title_hi": visual_prompts.get("title_hi", ""),
         "expected_event": topic_meta or {},
+        "character_sheet": visual_prompts.get("character_sheet", {}),
         "scenes": editable_scenes,
     }
 
+    max_tokens = min(4096, max(2600, len(editable_scenes) * 100))
     r = requests.post(
         url,
         headers=headers,
@@ -119,10 +148,10 @@ def llm_audit_and_fix(
                 {"role": "system", "content": sys_prompt},
                 {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
             ],
-            "max_tokens": 2600,
+            "max_tokens": max_tokens,
             "temperature": 0.1,
         },
-        timeout=120,
+        timeout=180,
     )
     if not r.ok:
         raise RuntimeError(f"Cloudflare LLM HTTP {r.status_code}: {r.text[:600]}")
@@ -169,16 +198,15 @@ def main() -> None:
         cal = json.loads(cal_path.read_text(encoding="utf-8"))
         topic_meta = cal.get("events", {}).get(args.date)
 
-    # Back up raw drafts once before modifying
     raw_backup = args.job_dir / f"{job_id}.raw.json"
     if not raw_backup.exists():
         raw_backup.write_text(script_path.read_text(encoding="utf-8"), encoding="utf-8")
 
     report: dict[str, Any] = {"job_id": job_id, "layer1_notes": {}, "layer2_audit": None}
 
-    # --- Layer 2: Strict LLM Fact, Grammar & Punctuation Critic ---
+    # --- Layer 2: Strict LLM Fact, Grammar & Visual Guardrails Critic ---
     if not args.skip_llm:
-        print(f"[Layer 2] Auditing lore, Hindi grammar & punctuation for {job_id}...", flush=True)
+        print(f"[Layer 2] Auditing lore, Hindi grammar & visual prompts for {job_id}...", flush=True)
         audit = llm_audit_and_fix(audio_script, visual_prompts, topic_meta)
         report["layer2_audit"] = {
             "status": audit.get("status"),
@@ -201,22 +229,32 @@ def main() -> None:
                 visual_prompts["scenes"][tag] = str(fix_map[tag]["visual_prompt"]).strip()
 
     # --- Layer 1: Deterministic Gate (runs AFTER LLM so final output is 100% clean) ---
-    print(f"[Layer 1] Running deterministic punctuation, shloka-lock & tag checks...", flush=True)
+    print("[Layer 1] Running deterministic Hindi, shloka-lock & visual guardrail checks...", flush=True)
     valid_shlokas = set(shlokas.values())
+    char_sheet = visual_prompts.get("character_sheet", {})
+
     for sc in audio_script["scenes"]:
         tag = sc["tag"]
+        scene_notes: list[str] = []
         if tag == "invocation_01":
             if sc["text"] not in valid_shlokas:
-                report["layer1_notes"][tag] = ["WARNING: invocation_01 is not in verified shloka_bank.json."]
-            continue
-        cleaned, notes = deterministic_clean_hindi(sc["text"])
-        sc["text"] = cleaned
-        if notes:
-            report["layer1_notes"][tag] = notes
-        if tag not in visual_prompts.get("scenes", {}):
-            report["layer1_notes"].setdefault(tag, []).append("WARNING: Missing matching visual_prompt.")
+                scene_notes.append("WARNING: invocation_01 is not in verified shloka_bank.json.")
+        else:
+            cleaned_hi, hi_notes = deterministic_clean_hindi(sc["text"])
+            sc["text"] = cleaned_hi
+            scene_notes.extend(hi_notes)
 
-    # Save audited files + audit report
+        v_prompt = visual_prompts.get("scenes", {}).get(tag)
+        if v_prompt:
+            cleaned_vis, vis_notes = deterministic_clean_visual(v_prompt, char_sheet)
+            visual_prompts["scenes"][tag] = cleaned_vis
+            scene_notes.extend(vis_notes)
+        else:
+            scene_notes.append("WARNING: Missing matching visual_prompt.")
+
+        if scene_notes:
+            report["layer1_notes"][tag] = scene_notes
+
     script_path.write_text(json.dumps(audio_script, ensure_ascii=False, indent=2), encoding="utf-8")
     prompts_path.write_text(json.dumps(visual_prompts, ensure_ascii=False, indent=2), encoding="utf-8")
     report_path = args.job_dir / "audit_report.json"

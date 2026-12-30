@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -78,29 +79,65 @@ def auto_generate_visual_prompt(hindi_text: str, act: str, timeout: int = 60) ->
     return text.replace("\n", " ").strip('" ') or f"Serene Indian devotional storybook scene depicting: {hindi_text}"
 
 
+def deterministic_seed(job_id: str) -> int:
+    return int(hashlib.sha256(job_id.encode("utf-8")).hexdigest()[:8], 16) % 2147483647
+
+
 def generate_scene_image(
     prompt: str,
+    negative_prompt: str = "",
+    flux_safety_suffix: str = "",
+    seed: int = 42,
     anchor_path: Path | None = None,
     timeout: int = 180,
 ) -> bytes:
     account_id, token = _cf_credentials()
     model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b")
+    model_low = model.lower()
     url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
     headers = {"Authorization": f"Bearer {token}"}
 
-    files: dict[str, Any] = {
-        "prompt": (None, prompt),
-        "width": (None, "1024"),
-        "height": (None, "576"),
-        "steps": (None, "4"),
-    }
-    if anchor_path and anchor_path.is_file():
-        img_bytes, mime = prepare_anchor(anchor_path)
-        files["image"] = ("anchor.png", img_bytes, mime)
+    is_flux = "flux" in model_low
+    is_klein = "klein" in model_low
 
-    r = requests.post(url, headers=headers, files=files, timeout=timeout)
-    if not r.ok:
-        raise RuntimeError(f"Cloudflare HTTP {r.status_code}: {r.text[:800]}")
+    for attempt, backoff in enumerate((2, 4, 8), start=1):
+        if is_flux:
+            full_prompt = f"{prompt}, {flux_safety_suffix}".strip(", ") if flux_safety_suffix else prompt
+            if is_klein:
+                # FLUX.2 Klein 4B uses multipart form-data (4 steps, ~104 Neurons/image)
+                files: dict[str, Any] = {
+                    "prompt": (None, full_prompt),
+                    "width": (None, "1024"),
+                    "height": (None, "576"),
+                    "steps": (None, "4"),
+                }
+                if anchor_path and anchor_path.is_file():
+                    img_bytes, mime = prepare_anchor(anchor_path)
+                    files["image"] = ("anchor.png", img_bytes, mime)
+                r = requests.post(url, headers=headers, files=files, timeout=timeout)
+            else:
+                # FLUX.1 Schnell uses JSON (no negative_prompt or seed)
+                r = requests.post(url, headers=headers, json={"prompt": full_prompt, "steps": 6}, timeout=timeout)
+        else:
+            # Phoenix 1.0 / SDXL: full negative_prompt + deterministic seed support
+            payload = {
+                "prompt": prompt,
+                "negative_prompt": negative_prompt,
+                "width": 1024,
+                "height": 576,
+                "steps": 25,
+                "guidance": 4.5,
+                "seed": seed,
+            }
+            r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+
+        if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+            print(f"   Cloudflare HTTP {r.status_code}; retrying in {backoff}s (attempt {attempt}/3)...", flush=True)
+            time.sleep(backoff)
+            continue
+        if not r.ok:
+            raise RuntimeError(f"Cloudflare HTTP {r.status_code}: {r.text[:800]}")
+        break
 
     if "image/" in r.headers.get("content-type", ""):
         return r.content
@@ -278,6 +315,8 @@ def main() -> None:
 
     style_prefix = str(prompts_cfg.get("style_prefix", DEFAULT_STYLE_PREFIX)).strip()
     negative = str(prompts_cfg.get("negative_prompt", DEFAULT_NEGATIVE)).strip()
+    flux_safety_suffix = str(prompts_cfg.get("flux_safety_suffix", "")).strip()
+    job_seed = deterministic_seed(manifest["job_id"])
     prompt_map: dict[str, str] = dict(prompts_cfg.get("scenes", {}))
 
     scenes = manifest.get("scenes", [])
@@ -316,11 +355,14 @@ def main() -> None:
             print(f"   Prompt -> {scene_desc}", flush=True)
 
         full_prompt = f"{style_prefix} {scene_desc}".strip()
-        if negative:
-            full_prompt += f" Avoid: {negative}"
-
         print(f"[{idx}/{len(scenes)}] Generating FLUX.2 Klein 4B frame for [{tag}]...", flush=True)
-        raw = generate_scene_image(full_prompt, anchor_path=args.anchor)
+        raw = generate_scene_image(
+            full_prompt,
+            negative_prompt=negative,
+            flux_safety_suffix=flux_safety_suffix,
+            seed=job_seed,
+            anchor_path=args.anchor,
+        )
         dims = save_clean_png(raw, img_dest)
         print(f"   OK -> {img_dest.name} ({dims})", flush=True)
         scene_sources.append(("image", img_dest))

@@ -22,8 +22,16 @@ STYLE_PREFIX = (
     "rich traditional colors, serene spiritual atmosphere, 16:9 widescreen composition."
 )
 NEGATIVE_PROMPT = (
-    "text, letters, watermark, logo, subtitles, distorted faces, extra fingers, "
-    "modern buildings, 3D CGI, harsh neon"
+    "text, letters, watermark, logo, subtitles, signature, frame, border, "
+    "extra fingers, extra hands, extra arms, extra legs, fused limbs, missing fingers, "
+    "deformed hands, mutated hands, bad anatomy, distorted face, cross-eyed, "
+    "bearded woman, woman with beard, mustache on woman, gender swap, "
+    "multiple heads, conjoined bodies, floating objects, crowd, many people, "
+    "modern clothes, modern buildings, 3D CGI, harsh neon, blurry, low quality"
+)
+FLUX_SAFETY_SUFFIX = (
+    "single clear focal point, anatomically accurate hands, distinct separate figures, "
+    "clean Indian storybook gouache illustration, no text, no border"
 )
 
 
@@ -45,7 +53,7 @@ def resolve_topic(target_date: dt.date, cal: dict[str, Any]) -> dict[str, Any]:
     return ev
 
 
-def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> list[dict[str, str]]:
+def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> tuple[dict[str, str], list[dict[str, str]]]:
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID")
     token = os.getenv("CLOUDFLARE_API_TOKEN")
     if not account_id or not token:
@@ -57,11 +65,29 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> list[dict[str
 
     sys_prompt = (
         "You are an expert Hindi Katha Vachak scriptwriter and visual director. "
-        "Return ONLY valid JSON: a list of objects, each with keys 'act' ('narration' or 'moral'), "
-        "'hindi_text' (1-2 warm, natural, respectful Devanagari sentences, 14-24 words max, no digits), "
-        "and 'visual_prompt' (20-35 word English illustration description of the setting, character action, "
-        "lighting, and camera angle; no text or captions). "
-        "The final item must have act='moral' summarizing the spiritual takeaway."
+        "Return ONLY valid JSON as an object with two keys: 'character_sheet' and 'scenes'.\n"
+        "Example schema:\n"
+        "{\n"
+        '  "character_sheet": {\n'
+        '    "king": "35-year-old bearded Indian king in golden mukut crown and crimson silk dhoti",\n'
+        '    "queen": "graceful clean-shaven Indian queen in red and gold silk sari",\n'
+        '    "sage": "elderly Indian rishi with long white beard and saffron shawl"\n'
+        "  },\n"
+        '  "scenes": [\n'
+        '    {"act": "narration", "hindi_text": "...", "visual_prompt": "..."}\n'
+        "  ]\n"
+        "}\n"
+        "STRICT RULES:\n"
+        "1. hindi_text: 1-2 warm, natural, respectful Devanagari sentences (14-24 words max, no digits, end with '।'). "
+        "The final item must have act='moral' summarizing the spiritual takeaway.\n"
+        "2. Max 1-2 characters per scene. STRICTLY FORBID crowds, villagers, groups of sages, or celebrating subjects. "
+        "Use temple/courtyard architecture, flags, diyas, and nature for celebration or passage-of-time scenes.\n"
+        "3. NO proper character names in visual_prompt. Always reuse exact descriptive phrases from character_sheet, "
+        "and ALWAYS include 'clean-shaven' for female characters and children.\n"
+        "4. Hand-safe poses ONLY: hands resting on knees, palms joined in namaste, or wide scenic framing. "
+        "NEVER describe holding/cradling infants or multi-person physical contact (use a cradle or seated side-by-side).\n"
+        "5. Rotate shot types: wide establishing shot, medium character shot, and symbolic B-roll close-up "
+        "(glowing diyas, lotus pond, temple sanctum, sacred river with zero humans for ~25% of scenes)."
     )
     user_prompt = (
         f"Topic: {topic['title_hi']}\n"
@@ -69,53 +95,58 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> list[dict[str
         f"Write exactly {num_scenes} sequential scenes telling this complete story smoothly from beginning to moral."
     )
 
+    max_tokens = min(4096, max(2200, num_scenes * 95))
     payload = {
         "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "max_tokens": 2200,
-        "temperature": 0.5,
+        "max_tokens": max_tokens,
+        "temperature": 0.45,
     }
-    r = requests.post(url, headers=headers, json=payload, timeout=120)
+    r = requests.post(url, headers=headers, json=payload, timeout=180)
     if not r.ok:
         raise RuntimeError(f"Cloudflare LLM HTTP {r.status_code}: {r.text[:600]}")
 
     resp = r.json().get("result", {}).get("response", "")
-    if isinstance(resp, list) and resp:
-        return resp
-    if isinstance(resp, dict):
-        for key in ("scenes", "items", "story"):
-            if isinstance(resp.get(key), list) and resp[key]:
-                return resp[key]
+    parsed: Any = None
+    if isinstance(resp, (dict, list)):
+        parsed = resp
+    else:
+        raw = str(resp).strip()
+        match = re.search(r"(\{.*\}|\[.*\])", raw, flags=re.DOTALL)
+        if not match:
+            raise RuntimeError(f"LLM did not return JSON:\n{raw[:500]}")
+        block = match.group(0)
+        try:
+            parsed = json.loads(block)
+        except json.JSONDecodeError:
+            parsed = ast.literal_eval(block)
 
-    raw = str(resp).strip()
-    match = re.search(r"\[.*\]", raw, flags=re.DOTALL)
-    if not match:
-        raise RuntimeError(f"LLM did not return a JSON array:\n{raw[:500]}")
-
-    block = match.group(0)
-    try:
-        items = json.loads(block)
-    except json.JSONDecodeError:
-        items = ast.literal_eval(block)
+    if isinstance(parsed, dict):
+        char_sheet = parsed.get("character_sheet") or {}
+        items = parsed.get("scenes") or parsed.get("items") or parsed.get("story") or []
+    elif isinstance(parsed, list):
+        char_sheet = {}
+        items = parsed
+    else:
+        raise RuntimeError("Parsed LLM output is invalid.")
 
     if not isinstance(items, list) or not items:
-        raise RuntimeError("Parsed LLM output is empty.")
-    return items
+        raise RuntimeError("Parsed LLM scenes list is empty.")
+    return char_sheet, items
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate dual Katha audio script + visual prompts.")
     parser.add_argument("--date", type=str, default=None, help="Target date YYYY-MM-DD (default: tomorrow IST)")
-    parser.add_argument("--scenes", type=int, default=10, help="Number of story+moral scenes (default: 10)")
+    parser.add_argument("--scenes", type=int, default=10, help="Number of story+moral scenes (4-50, default: 10)")
     parser.add_argument("--out-dir", type=Path, default=Path("out_scripts"), help="Output directory")
     args = parser.parse_args()
 
     if args.date:
         target_date = dt.date.fromisoformat(args.date)
     else:
-        # Default to tomorrow so you can publish 24h before a Vrat for YouTube SEO
         ist_now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
         target_date = (ist_now + dt.timedelta(days=1)).date()
 
@@ -126,8 +157,9 @@ def main() -> None:
     job_id = f"{target_date.isoformat().replace('-', '')}_{topic['slug']}"
     invocation_text = shlokas.get(topic.get("deity", "ganesh"), shlokas["ganesh"])
 
-    print(f"Resolved [{topic['source']}] for {topic['date']}: {topic['title_hi']} -> job_id={job_id}", flush=True)
-    story_items = call_cloudflare_llm(topic, num_scenes=max(4, min(30, args.scenes)))
+    num_scenes = max(4, min(50, args.scenes))
+    print(f"Resolved [{topic['source']}] for {topic['date']}: {topic['title_hi']} ({num_scenes} scenes) -> {job_id}", flush=True)
+    character_sheet, story_items = call_cloudflare_llm(topic, num_scenes=num_scenes)
 
     audio_scenes: list[dict[str, Any]] = [
         {
@@ -139,8 +171,8 @@ def main() -> None:
     ]
     visual_scenes: dict[str, str] = {
         "invocation_01": (
-            "An ancient Indian sandstone temple sanctum at dawn with a glowing brass oil diya, "
-            "marigold garlands, soft incense smoke rising in golden sunbeams, peaceful sacred mood."
+            "Wide establishing shot of an ancient Indian sandstone temple sanctum at dawn with a glowing brass oil diya, "
+            "marigold garlands, soft incense smoke rising in golden sunbeams, zero humans, peaceful sacred mood."
         )
     }
 
@@ -170,6 +202,8 @@ def main() -> None:
         "title_hi": topic["title_hi"],
         "style_prefix": STYLE_PREFIX,
         "negative_prompt": NEGATIVE_PROMPT,
+        "flux_safety_suffix": FLUX_SAFETY_SUFFIX,
+        "character_sheet": character_sheet,
         "scenes": visual_scenes,
     }
 
