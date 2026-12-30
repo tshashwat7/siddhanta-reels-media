@@ -1,0 +1,257 @@
+name: Katha Factory E2E (1-Click)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_date:
+        description: "Target date YYYY-MM-DD (leave blank for tomorrow IST)"
+        required: false
+        default: ""
+        type: string
+      scenes:
+        description: "Number of story+moral scenes (10 = ~2-3 min, 35 = ~8-10 min)"
+        required: true
+        default: "10"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # ───────────────────────────────────────────────────────────────────────────
+  # JOB 1: Plan, Audit & Generate YouTube Metadata (katha-video-studio branch)
+  # ───────────────────────────────────────────────────────────────────────────
+  plan_and_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      job_id: ${{ steps.plan.outputs.job_id }}
+
+    steps:
+      - name: Checkout katha-video-studio
+        uses: actions/checkout@v4
+        with:
+          ref: katha-video-studio
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install planner dependencies
+        working-directory: katha_video_studio
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Generate script, run 2-layer audit & write YouTube metadata
+        id: plan
+        working-directory: katha_video_studio
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TARGET_DATE: ${{ inputs.target_date }}
+          SCENES: ${{ inputs.scenes }}
+        run: |
+          python -u - <<'PY'
+          import json, os, pathlib, subprocess, sys
+
+          out_root = pathlib.Path("out_scripts")
+          cmd_gen = [sys.executable, "-u", "planner/katha_script_generator.py", "--scenes", os.environ["SCENES"], "--out-dir", str(out_root)]
+          if os.environ["TARGET_DATE"].strip():
+              cmd_gen += ["--date", os.environ["TARGET_DATE"].strip()]
+          subprocess.run(cmd_gen, check=True)
+
+          job_dirs = sorted(p for p in out_root.iterdir() if p.is_dir())
+          if not job_dirs:
+              sys.exit("Generator produced no job folder.")
+          job_dir = job_dirs[0]
+          job_id = job_dir.name
+
+          cmd_aud = [sys.executable, "-u", "planner/katha_script_auditor.py", "--job-dir", str(job_dir)]
+          if os.environ["TARGET_DATE"].strip():
+              cmd_aud += ["--date", os.environ["TARGET_DATE"].strip()]
+          subprocess.run(cmd_aud, check=True)
+
+          # Write ready-to-paste YouTube metadata
+          vp = json.loads((job_dir / "visual_prompts.json").read_text(encoding="utf-8"))
+          sc = json.loads((job_dir / f"{job_id}.json").read_text(encoding="utf-8"))
+          title_hi = vp.get("title_hi", job_id)
+          moral = sc["scenes"][-1]["text"] if sc.get("scenes") else ""
+          meta_txt = (
+              f"TITLE:\n{title_hi} | संपूर्ण कथा एवं महत्व | Bhakti Katha\n\n"
+              f"DESCRIPTION:\n{title_hi} सुनें और जानें इस पावन कथा का आध्यात्मिक संदेश।\n\n"
+              f"कथा का सार:\n{moral}\n\n"
+              f"#VratKatha #BhaktiKatha #SanatanDharma #HinduStories #HindiKatha\n"
+          )
+          (job_dir / "youtube_metadata.txt").write_text(meta_txt, encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"job_id={job_id}\n")
+          print(f"Plan & Audit PASSED -> job_id={job_id}", flush=True)
+          PY
+
+      - name: Upload audited plan bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ steps.plan.outputs.job_id }}
+          path: katha_video_studio/out_scripts/${{ steps.plan.outputs.job_id }}/**
+          retention-days: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # JOB 2: Synthesize Dry Voice + Manifest (indic-audio-studio branch)
+  # ───────────────────────────────────────────────────────────────────────────
+  synthesize_voice:
+    needs: plan_and_audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_HOME: ${{ github.workspace }}/.hf_cache
+      TOKENIZERS_PARALLELISM: "false"
+      PYTHONUNBUFFERED: "1"
+      TORCH_COMPILE_DISABLE: "1"
+
+    steps:
+      - name: Checkout indic-audio-studio
+        uses: actions/checkout@v4
+        with:
+          ref: indic-audio-studio
+
+      - name: Checkout private reference voices
+        uses: actions/checkout@v4
+        with:
+          repository: tshashwat7/voices
+          token: ${{ secrets.VOICES_REPO_TOKEN }}
+          path: indic_audio_studio/voices
+
+      - name: Download audited script
+        uses: actions/download-artifact@v4
+        with:
+          name: plan-${{ needs.plan_and_audit.outputs.job_id }}
+          path: indic_audio_studio/scripts_inbox/auto
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Hugging Face weights (reuses main's indicf5-v1 cache)
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.HF_HOME }}
+          key: indicf5-v1
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Install pinned CPU PyTorch and IndicF5
+        run: |
+          python -m pip install --upgrade --no-cache-dir pip
+          pip install --no-cache-dir torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          printf "torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\ntransformers==4.49.0\npyarrow>=15.0.0,<19.0.0\ndatasets>=3.0.0,<3.7.0\n" > /tmp/constraints.txt
+          pip install --no-cache-dir -c /tmp/constraints.txt --extra-index-url https://download.pytorch.org/whl/cpu \
+            "transformers==4.49.0" "pyarrow>=15.0.0,<19.0.0" "datasets>=3.0.0,<3.7.0" soundfile huggingface_hub \
+            "git+https://github.com/ai4bharat/IndicF5.git"
+
+      - name: Run IndicF5 Studio Worker
+        working-directory: indic_audio_studio
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          JOB_ID: ${{ needs.plan_and_audit.outputs.job_id }}
+        run: |
+          python -u engine/synthesize_studio.py \
+            --script "scripts_inbox/auto/${JOB_ID}.json"
+
+      - name: Upload voice_dry.wav + voice_manifest.json
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-${{ needs.plan_and_audit.outputs.job_id }}
+          path: indic_audio_studio/out/**
+          retention-days: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # JOB 3: Render 1080p YouTube Video + Package Final ZIP (katha-video-studio)
+  # ───────────────────────────────────────────────────────────────────────────
+  render_video:
+    needs: [plan_and_audit, synthesize_voice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout katha-video-studio
+        uses: actions/checkout@v4
+        with:
+          ref: katha-video-studio
+
+      - name: Install FFmpeg and Devanagari fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fontconfig
+          fc-cache -f
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        working-directory: katha_video_studio
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Download audited plan bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: plan-${{ needs.plan_and_audit.outputs.job_id }}
+          path: /tmp/plan_bundle
+
+      - name: Download audio bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: audio-${{ needs.plan_and_audit.outputs.job_id }}
+          path: /tmp/audio_bundle
+
+      - name: Render 1080p Katha MP4
+        working-directory: katha_video_studio
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_IMAGE_MODEL: "@cf/black-forest-labs/flux-2-klein-4b"
+          JOB_ID: ${{ needs.plan_and_audit.outputs.job_id }}
+        run: |
+          python -u - <<'PY'
+          import os, pathlib, shutil, subprocess, sys
+
+          job_id = os.environ["JOB_ID"]
+          out_dir = pathlib.Path("out") / job_id
+
+          manifests = list(pathlib.Path("/tmp/audio_bundle").rglob("voice_manifest.json"))
+          if not manifests:
+              sys.exit("No voice_manifest.json found in downloaded audio bundle.")
+
+          cmd = [
+              sys.executable, "-u", "engine/katha_video_builder.py",
+              "--manifest", str(manifests[0]),
+              "--prompts", "/tmp/plan_bundle/visual_prompts.json",
+              "--out-dir", str(out_dir),
+          ]
+          for ext in ("wav", "mp3"):
+              drone = pathlib.Path(f"assets/tanpura_drone.{ext}")
+              if drone.is_file():
+                  cmd += ["--drone", str(drone)]
+                  break
+
+          subprocess.run(cmd, check=True)
+
+          # Copy metadata + audit report into final deliverable folder
+          for fname in ("youtube_metadata.txt", "audit_report.json"):
+              src = pathlib.Path("/tmp/plan_bundle") / fname
+              if src.is_file():
+                  shutil.copy2(src, out_dir / fname)
+          PY
+
+      - name: Upload Final YouTube-Ready Deliverable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: youtube-ready-${{ needs.plan_and_audit.outputs.job_id }}-${{ github.run_number }}
+          path: katha_video_studio/out/${{ needs.plan_and_audit.outputs.job_id }}/**
+          retention-days: 14
