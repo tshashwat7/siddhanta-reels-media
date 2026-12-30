@@ -100,3 +100,21 @@ jobs:
               --title "Reel Voice ${{ inputs.job_id }}" \
               --notes "IndicF5 dry Hindi voice + scene timings."
           fi
+
+      - name: Notify promo-studio that voice bundle is ready
+        if: ${{ inputs.callback == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.PROMO_STUDIO_PAT || secrets.PANCHANG_REPO_PAT }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Skipping voice-ready callback: PROMO_STUDIO_PAT not configured"
+            exit 0
+          fi
+          LANG_CODE="${{ inputs.job_id }}"
+          LANG_CODE="${LANG_CODE%%-*}"
+          gh api repos/tshashwat7/promo-studio/dispatches \
+            -f event_type=voice-ready \
+            -F "client_payload[job_id]=${{ inputs.job_id }}" \
+            -F "client_payload[target_date]=${{ inputs.target_date }}" \
+            -F "client_payload[reel_lang]=$LANG_CODE" \
+            -F "client_payload[dry_run]=${{ inputs.dry_run }}"
