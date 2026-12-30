@@ -156,7 +156,10 @@ def generate_scene_image(
     return base64.b64decode(encoded)
 
 
-HUMAN_KEYWORDS = ("king", "queen", "prince", "boy", "girl", "woman", "man", "sage", "rishi", "priest", "devotee")
+HUMAN_KEYWORDS = (
+    "king", "queen", "prince", "boy", "girl", "woman", "man",
+    "sage", "rishi", "priest", "devotee", "hand", "hands", "fingers", "holding",
+)
 
 
 def audit_frame_with_vision(raw_png_bytes: bytes, scene_desc: str, timeout: int = 60) -> tuple[bool, str]:

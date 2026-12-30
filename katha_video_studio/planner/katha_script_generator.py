@@ -27,8 +27,8 @@ NEGATIVE_PROMPT = (
     "modern clothes, modern buildings, 3D CGI, harsh neon, blurry, low quality"
 )
 FLUX_SAFETY_SUFFIX = (
-    "single clear focal point, anatomically accurate hands, distinct separate figures, "
-    "clean Indian storybook gouache illustration, no text, no border"
+    "full detailed environmental background, cinematic storybook scene, "
+    "anatomically accurate hands, warm Indian gouache painting, no plain background, no text, no border"
 )
 BROLL_KEYS = (
     "temple_sanctum", "ganga_sunrise", "lotus_pond", "shiva_lingam",
@@ -82,12 +82,15 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> tuple[dict[st
         "STRICT RULES:\n"
         "1. hindi_text: 1-2 warm, natural, respectful Devanagari sentences (14-24 words max, no digits, end with '।'). "
         "The final item must have act='moral' summarizing the spiritual takeaway.\n"
-        "2. Max 1-2 characters for close/medium scenes. Crowds are ALLOWED ONLY as wide distant shots or "
-        "rear-view silhouettes of devotees in a temple/courtyard (never close-up crowds).\n"
+        "2. Allow 1-2 interacting characters in rich environmental settings (e.g., king + sage in forest ashram, "
+        "king + queen in palace courtyard). Crowds are ALLOWED ONLY as wide distant festival/palace shots or "
+        "rear-view silhouettes of devotees in a lantern-lit courtyard (never close-up crowds).\n"
         "3. NO proper character names in visual_prompt. Always reuse exact descriptive phrases from character_sheet, "
         "and ALWAYS include 'clean-shaven' for female characters and children.\n"
-        "4. Hand-safe poses ONLY: hands resting on knees, palms joined in namaste, or wide scenic framing. "
-        "NEVER describe holding/cradling infants or multi-person physical contact (use a cradle or seated side-by-side).\n"
+        "4. Always name the setting + mood + action first (e.g., 'Wide environmental shot of a dense sunlit forest ashram "
+        "where a sad bearded Indian king bows before an elderly white-bearded sage under a banyan tree' — never a generic "
+        "'Single king doing namaste'). Ban close-up hands holding objects (use 'a glowing brass oil diya resting on a stone "
+        "temple pedestal surrounded by marigold petals' instead of 'hands holding a diya'). NEVER describe holding/cradling infants.\n"
         "5. Rotate shot types: wide establishing shot, medium character shot, and symbolic B-roll close-up "
         "(glowing diyas, lotus pond, temple sanctum, sacred river with zero humans for ~25% of scenes).\n"
         "6. Every recurring character—including children/princes—MUST have their own entry in character_sheet "
