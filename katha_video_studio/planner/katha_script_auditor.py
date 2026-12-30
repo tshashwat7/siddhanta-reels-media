@@ -156,7 +156,7 @@ def llm_audit_and_fix(
         "scenes": editable_scenes,
     }
 
-    max_tokens = min(4096, max(2600, len(editable_scenes) * 100))
+    max_tokens = min(8192, max(3000, len(editable_scenes) * 165))
     r = requests.post(
         url,
         headers=headers,

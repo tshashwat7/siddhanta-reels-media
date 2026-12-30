@@ -108,7 +108,7 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> tuple[dict[st
         f"Write exactly {num_scenes} sequential scenes telling this complete story smoothly from beginning to moral."
     )
 
-    max_tokens = min(4096, max(2200, num_scenes * 95))
+    max_tokens = min(8192, max(2600, num_scenes * 160))
     payload = {
         "messages": [
             {"role": "system", "content": sys_prompt},
