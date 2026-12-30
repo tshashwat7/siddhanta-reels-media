@@ -23,6 +23,7 @@ SCENE_LABEL_RE = re.compile(r"^(?:Scene\s*\d+\s*[:\-]\s*)", flags=re.IGNORECASE)
 
 CROWD_TERMS = ("crowd", "villagers", "subjects", "group of", "people rejoicing", "gathering", "army")
 HAND_RISK_TERMS = ("holding baby", "holding infant", "cradling", "embracing", "hugging")
+RISKY_PROP_TERMS = ("cradle", "newborn", "infant", "baby", "four arms", "four-armed", "conch and chakra")
 FEMALE_CHILD_RE = re.compile(r"(?<!clean-shaven\s)\b(woman|queen|goddess|girl|child)\b", flags=re.IGNORECASE)
 
 
@@ -58,6 +59,8 @@ def deterministic_clean_hindi(text: str) -> tuple[str, list[str]]:
     elif len(words) > 28:
         notes.append(f"WARNING: Long scene ({len(words)} words) — risk of IndicF5 cadence drift.")
 
+    cleaned = re.sub(r"[,;:]+\s*।", "।", cleaned)
+
     return cleaned, notes
 
 
@@ -81,6 +84,10 @@ def deterministic_clean_visual(prompt: str, character_sheet: dict[str, str]) -> 
     found_hands = [t for t in HAND_RISK_TERMS if t in lower]
     if found_hands:
         notes.append(f"WARNING: Risky hand-contact term(s) remain in visual_prompt: {found_hands}")
+
+    found_props = [t for t in RISKY_PROP_TERMS if t in lower]
+    if found_props:
+        notes.append(f"WARNING: Unreliable prop/deity term(s) remain in visual_prompt: {found_props}")
 
     return cleaned, notes
 
@@ -122,7 +129,14 @@ def llm_audit_and_fix(
         "   - Cap subjects at 1-2 per scene. Convert ANY crowd/villager/celebration scene into architectural "
         "     or symbolic B-roll (temple courtyard, glowing diyas, flags, lotus pond, zero humans).\n"
         "   - Enforce 'clean-shaven' for all women, queens, goddesses, and children.\n"
-        "   - Replace holding/cradling infants or hugging with hand-safe poses (cradle, namaste, seated side-by-side).\n\n"
+        "   - Replace holding/cradling infants or hugging with hand-safe poses (cradle, namaste, seated side-by-side).\n"
+        "4. STRICT SUBJECT-TO-NARRATION SYNC (Critical):\n"
+        "   - Compare hindi_text against visual_prompt for EVERY scene.\n"
+        "   - If hindi_text talks about the king alone, visual_prompt MUST start with 'Single bearded Indian king...' (never two people or women).\n"
+        "   - If hindi_text talks about a child/son/prince, visual_prompt MUST start with 'Single clean-shaven 8-year-old Indian boy...' (never the adult king).\n"
+        "   - If visual_prompt mentions a cradle, baby, newborn, or close-up multi-armed deity, REWRITE it into a zero-human symbolic B-roll shot "
+        "(blooming lotus, glowing brass diya, sunlit temple sanctum, or sacred river).\n"
+        "   - Every visual_prompt MUST begin with the primary subject or shot type in the first 6 words.\n\n"
         "Return ONLY valid JSON with this exact schema:\n"
         "{\n"
         '  "status": "PASS" | "FIXED" | "FAIL",\n'

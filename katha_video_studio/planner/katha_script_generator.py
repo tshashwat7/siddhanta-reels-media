@@ -17,10 +17,7 @@ import requests
 
 PLANNER_DIR = Path(__file__).resolve().parent
 
-STYLE_PREFIX = (
-    "Warm Indian devotional storybook illustration, painterly gouache and golden temple lighting, "
-    "rich traditional colors, serene spiritual atmosphere, 16:9 widescreen composition."
-)
+STYLE_PREFIX = "Indian devotional gouache storybook illustration, warm golden lighting, 16:9 widescreen"
 NEGATIVE_PROMPT = (
     "text, letters, watermark, logo, subtitles, signature, frame, border, "
     "extra fingers, extra hands, extra arms, extra legs, fused limbs, missing fingers, "
@@ -87,7 +84,12 @@ def call_cloudflare_llm(topic: dict[str, Any], num_scenes: int) -> tuple[dict[st
         "4. Hand-safe poses ONLY: hands resting on knees, palms joined in namaste, or wide scenic framing. "
         "NEVER describe holding/cradling infants or multi-person physical contact (use a cradle or seated side-by-side).\n"
         "5. Rotate shot types: wide establishing shot, medium character shot, and symbolic B-roll close-up "
-        "(glowing diyas, lotus pond, temple sanctum, sacred river with zero humans for ~25% of scenes)."
+        "(glowing diyas, lotus pond, temple sanctum, sacred river with zero humans for ~25% of scenes).\n"
+        "6. Every recurring character—including children/princes—MUST have their own entry in character_sheet "
+        "(e.g., 'prince': 'clean-shaven 8-year-old Indian boy prince in simple saffron kurta, no beard').\n"
+        "7. NEVER depict childbirth, baby cradles, holding infants, or close-up multi-armed deities. "
+        "Represent birth/blessings with symbolic zero-human B-roll (a glowing lotus blooming in a palace courtyard fountain at sunrise, or a golden temple diya). "
+        "Represent deity darshan ONLY as a wide distant temple sanctum silhouette."
     )
     user_prompt = (
         f"Topic: {topic['title_hi']}\n"

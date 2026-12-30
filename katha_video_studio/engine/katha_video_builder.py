@@ -354,7 +354,7 @@ def main() -> None:
             auto_generated_prompts[tag] = scene_desc
             print(f"   Prompt -> {scene_desc}", flush=True)
 
-        full_prompt = f"{style_prefix} {scene_desc}".strip()
+        full_prompt = f"{scene_desc}. {style_prefix}".strip()
         print(f"[{idx}/{len(scenes)}] Generating FLUX.2 Klein 4B frame for [{tag}]...", flush=True)
         raw = generate_scene_image(
             full_prompt,
