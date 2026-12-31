@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KDP Kids Story & Painting/Coloring Book Asset Generator (Cloudflare Workers AI, $0)."""
+"""KDP Kids Story & Coloring Book Asset Generator — 1:1 match for local book-builder app ($0)."""
 
 from __future__ import annotations
 
@@ -15,26 +15,38 @@ from pathlib import Path
 from typing import Any
 
 import requests
+import yaml
 from PIL import Image, ImageFilter, ImageOps
 
-ASPECT_SIZES = {
-    "square": (1024, 1024),     # 8.5x8.5" KDP kids storybooks
-    "portrait": (768, 1024),    # 8.5x11" KDP coloring/painting books
-    "landscape": (1024, 768),
+# (Cloudflare native gen WxH <= 1MP for ~104 Neurons, 300 DPI full-bleed export WxH)
+TRIM_SPECS: dict[str, tuple[tuple[int, int], tuple[int, int]]] = {
+    "8.5x8.5":   ((1024, 1024), (2625, 2625)),
+    "8.25x8.25": ((1024, 1024), (2550, 2550)),
+    "8x10":      ((768, 960),   (2475, 3075)),
+    "7x9":       ((768, 992),   (2175, 2775)),
+    "7x10":      ((768, 1024),  (2175, 3075)),
+    "6x9":       ((672, 1024),  (1875, 2775)),
+    "5x8":       ((640, 1024),  (1575, 2475)),
+    "8.5x11":    ((768, 1024),  (2625, 3375)),
 }
 
 STORY_STYLE = (
     "Whimsical children's picture book illustration, soft watercolor and gouache, "
-    "bright cheerful pastel colors, clean expressive character design, no text, no letters, no watermark"
+    "rich warm lighting, full detailed environmental background, clean expressive characters, "
+    "leave gentle breathing room at top or bottom for book text, no text, no letters, no watermark"
 )
 COLORING_STYLE = (
     "Kids coloring book page, bold thick clean black ink outlines on pure solid white background, "
-    "simple large shapes for young children, flat 2D line art, zero shading, no gray tones, no gradients, "
-    "no color, no text, no watermark, centered with clean white margin"
+    "simple large uncluttered shapes for young children, flat 2D line art, zero shading, "
+    "no gray tones, no gradients, no color, no text, no watermark, centered with clean white margin"
 )
-COVER_STYLE = (
-    "Vibrant children's book cover illustration, eye-catching cheerful storybook art, "
-    "rich warm colors, clean focal composition with open sky space at top for title, no text, no letters"
+FRONT_COVER_STYLE = (
+    "Vibrant children's picture book front cover illustration, eye-catching cheerful storybook art, "
+    "rich colors, open sky or clean soft space in the upper third for title typography, no text, no letters"
+)
+BACK_COVER_STYLE = (
+    "Soft scenic children's picture book back cover background matching the story world, "
+    "calm atmospheric landscape with open uncluttered center area for blurb and barcode, no text, no letters"
 )
 
 
@@ -52,42 +64,45 @@ def call_llm_plan(book_type: str, topic: str, age_group: str, num_pages: int) ->
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}"
     headers = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
 
-    if book_type == "story":
+    is_coloring = book_type == "coloring_book"
+    if not is_coloring:
         sys_prompt = (
             "You are a bestselling children's picture book author and art director. "
             "Return ONLY valid JSON with keys: 'title', 'subtitle', 'kdp_description', 'keywords' (list of 7), "
-            "'character_sheet' (dict of main characters with exact visual traits: age, hair, outfit, colors), "
-            "'cover_prompt', and 'pages' (list of objects: {'page': 1, 'text': '...', 'visual_prompt': '...'}).\n"
+            "'character_sheet' (dict mapping each recurring character to exact visual traits: species/age, hair/fur, outfit, colors), "
+            "'front_cover', 'back_cover', 'wrap_around_cover', and "
+            "'pages' (list of objects: {'page': 1, 'text': '...', 'visual_prompt': '...'}).\n"
             "STRICT RULES:\n"
-            "1. Keep each page's 'text' warm, engaging, and age-appropriate (2-3 short sentences).\n"
-            "2. NEVER use character names in 'visual_prompt'—always paste their exact description from 'character_sheet'.\n"
-            "3. Put the main subject, action, and setting in the first 12 words of every 'visual_prompt'.\n"
-            "4. Max 2 characters per page. Avoid complex hand close-ups or tiny text inside scenes."
+            "1. Write warm, rhythmic, read-aloud story text (2-3 short sentences per page, age-appropriate).\n"
+            "2. Every page MUST advance the story with new events—never repeat earlier pages.\n"
+            "3. NEVER use character names in 'visual_prompt'—always paste their exact visual description from 'character_sheet'.\n"
+            "4. Put the primary subject, action, and full environment in the first 14 words of every 'visual_prompt'.\n"
+            "5. Max 2 characters per page. Avoid close-ups of hands holding tiny objects or any text inside scenes."
         )
     else:
         sys_prompt = (
             "You are a children's coloring & painting book designer. "
             "Return ONLY valid JSON with keys: 'title', 'subtitle', 'kdp_description', 'keywords' (list of 7), "
-            "'cover_prompt', and 'pages' (list of objects: {'page': 1, 'label': '...', 'visual_prompt': '...'}).\n"
+            "'front_cover', 'back_cover', 'wrap_around_cover', and "
+            "'pages' (list of objects: {'page': 1, 'text': '...', 'visual_prompt': '...'}).\n"
             "STRICT RULES:\n"
-            "1. Every page must feature ONE clear, joyful, kid-friendly subject (animal, vehicle, fairy-tale object, nature scene) "
-            "with simple uncluttered shapes easy to paint or color.\n"
-            "2. Every page must be distinct—never repeat the same subject twice.\n"
-            "3. Put the subject and simple background elements in the first 12 words of 'visual_prompt'."
+            "1. Each page 'text' is a short joyful 1-line title/caption for kids (e.g., 'A Friendly Baby Triceratops').\n"
+            "2. Every page must feature ONE distinct, joyful, kid-friendly subject with simple bold shapes easy to color.\n"
+            "3. Never repeat the same subject across pages. Put the subject in the first 10 words of 'visual_prompt'."
         )
 
     user_prompt = (
         f"Book Type: {book_type}\n"
         f"Topic / Theme: {topic}\n"
         f"Target Age Group: {age_group}\n"
-        f"Generate exactly {num_pages} interior pages plus 1 cover prompt."
+        f"Generate exactly {num_pages} interior pages (numbered 1 to {num_pages}) plus cover prompts."
     )
     payload = {
         "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
-        "max_tokens": min(8192, max(2600, num_pages * 150)),
+        "max_tokens": min(8192, max(2800, num_pages * 165)),
         "temperature": 0.5,
     }
     r = requests.post(url, headers=headers, json=payload, timeout=180)
@@ -140,99 +155,130 @@ def generate_image(prompt: str, width: int, height: int, timeout: int = 180) -> 
     return base64.b64decode(enc)
 
 
-def save_image(
+def save_print_ready(
     raw_bytes: bytes,
     dest: Path,
+    target_size: tuple[int, int],
     clean_line_art: bool = False,
-    export_size: tuple[int, int] | None = None,
 ) -> str:
     with Image.open(BytesIO(raw_bytes)) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
-        if export_size:
-            im = im.resize(export_size, Image.Resampling.LANCZOS)
+        im = im.resize(target_size, Image.Resampling.LANCZOS)
 
         if clean_line_art:
-            # Force crisp pure black (#000000) lines on pure white (#FFFFFF) for KDP print
+            # Force crisp pure #000000 black outlines on #FFFFFF white; save lossless PNG to avoid JPEG artifacts
             gray = ImageOps.autocontrast(im.convert("L"), cutoff=2)
             gray = gray.filter(ImageFilter.SHARPEN)
             bw = gray.point(lambda p: 255 if p > 185 else 0, mode="1").convert("RGB")
             bw.save(dest, format="PNG", dpi=(300, 300), optimize=True)
-            return f"{bw.width}x{bw.height} (B&W 300 DPI)"
+            return f"{bw.width}x{bw.height} PNG (B&W 300 DPI)"
 
-        im.save(dest, format="PNG", dpi=(300, 300), optimize=True)
-        return f"{im.width}x{im.height} (RGB 300 DPI)"
+        im.save(dest, format="JPEG", quality=95, subsampling=0, dpi=(300, 300), optimize=True)
+        return f"{im.width}x{im.height} JPG (RGB 300 DPI)"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate KDP Kids Story or Coloring Book assets.")
-    parser.add_argument("--type", choices=("story", "coloring"), required=True)
-    parser.add_argument("--topic", type=str, required=True, help="Book theme or story idea")
+    parser = argparse.ArgumentParser(description="Generate KDP book assets matching local book-builder spec.")
+    parser.add_argument("--book-type", choices=("advanced_story", "standard_story", "coloring_book"), default="advanced_story")
+    parser.add_argument("--topic", type=str, required=True)
+    parser.add_argument("--author", type=str, default="Shaanvi")
     parser.add_argument("--age-group", type=str, default="4-8 years")
-    parser.add_argument("--pages", type=int, default=20, help="Number of interior pages (8-35)")
-    parser.add_argument("--aspect", choices=("square", "portrait", "landscape"), default="square")
-    parser.add_argument("--export-res", type=str, default="", help="Optional final WxH resize (e.g. 2550x2550 or 2550x3300)")
+    parser.add_argument("--pages", type=int, default=24)
+    parser.add_argument("--trim-size", choices=tuple(TRIM_SPECS.keys()), default="8.5x8.5")
+    parser.add_argument("--binding", choices=("paperback", "hardcover"), default="paperback")
+    parser.add_argument("--paper-type", choices=("white", "cream", "premium_color", "standard_color", "standard_bw"), default="")
     parser.add_argument("--out-dir", type=Path, default=Path("out_book"))
     args = parser.parse_args()
 
-    num_pages = max(4, min(35, args.pages))
-    gen_w, gen_h = ASPECT_SIZES[args.aspect]
-    export_size = None
-    if args.export_res and "x" in args.export_res.lower():
-        ew, eh = args.export_res.lower().split("x", 1)
-        export_size = (int(ew), int(eh))
+    num_pages = max(4, min(36, args.pages))
+    is_coloring = args.book_type == "coloring_book"
+    paper_type = args.paper_type or ("standard_bw" if is_coloring else "premium_color")
+    gen_size, export_size = TRIM_SPECS[args.trim_size]
 
-    print(f"[Stage 0] Planning {args.type} book: '{args.topic}' ({num_pages} pages)...", flush=True)
-    plan = call_llm_plan(args.type, args.topic, args.age_group, num_pages)
+    print(f"[Stage 0] Planning {args.book_type} ({args.trim_size}, {num_pages} pages): '{args.topic}'...", flush=True)
+    plan = call_llm_plan(args.book_type, args.topic, args.age_group, num_pages)
 
     out_dir = args.out_dir.resolve()
-    pages_dir = out_dir / "pages"
-    pages_dir.mkdir(parents=True, exist_ok=True)
+    art_dir = out_dir / "artwork"
+    art_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Generate Cover (always full color)
-    cover_prompt = f"{plan.get('cover_prompt', args.topic)}. {COVER_STYLE}"
-    print("[Cover] Generating full-color cover...", flush=True)
-    cover_raw = generate_image(cover_prompt, gen_w, gen_h)
-    cover_dims = save_image(cover_raw, out_dir / "cover.png", clean_line_art=False, export_size=export_size)
-    print(f"   OK -> cover.png ({cover_dims})", flush=True)
-    time.sleep(1.5)
+    # 1. Build flat image_prompts.json ("1".."N", "front_cover", "back_cover", "wrap_around_cover")
+    front_prompt = f"{plan.get('front_cover', args.topic)}. {FRONT_COVER_STYLE}"
+    back_prompt = f"{plan.get('back_cover', f'Peaceful scenic background from {args.topic}')}. {BACK_COVER_STYLE}"
+    wrap_prompt = f"{plan.get('wrap_around_cover', front_prompt)}. {FRONT_COVER_STYLE}"
 
-    # 2. Generate Interior Pages
-    style_suffix = STORY_STYLE if args.type == "story" else COLORING_STYLE
-    is_coloring = args.type == "coloring"
-    story_lines: list[str] = [f"# {plan.get('title', args.topic)}\n"]
+    image_prompts: dict[str, str] = {}
+    story_blocks: list[str] = []
 
     pages = plan.get("pages", [])[:num_pages]
+    page_style = COLORING_STYLE if is_coloring else STORY_STYLE
+
+    # 2. Generate Front & Back Covers (always full-color 300 DPI JPG)
+    print("[Cover 1/2] Generating artwork/cover_art.jpg...", flush=True)
+    raw_front = generate_image(front_prompt, *gen_size)
+    print("   OK ->", save_print_ready(raw_front, art_dir / "cover_art.jpg", export_size, clean_line_art=False), flush=True)
+    time.sleep(1.5)
+
+    print("[Cover 2/2] Generating artwork/cover_back.jpg...", flush=True)
+    raw_back = generate_image(back_prompt, *gen_size)
+    print("   OK ->", save_print_ready(raw_back, art_dir / "cover_back.jpg", export_size, clean_line_art=False), flush=True)
+    time.sleep(1.5)
+
+    # 3. Generate Interior Pages (page1.jpg..pageN.jpg, or lossless page1.png for coloring_book)
+    ext = "png" if is_coloring else "jpg"
     for idx, p in enumerate(pages, 1):
-        fname = f"page_{idx:02d}.png"
-        p["image_file"] = f"pages/{fname}"
         desc = str(p.get("visual_prompt", "")).strip()
-        full_prompt = f"{desc}. {style_suffix}"
+        full_prompt = f"{desc}. {page_style}"
+        image_prompts[str(idx)] = full_prompt
 
-        print(f"[{idx}/{len(pages)}] Generating {fname}...", flush=True)
-        raw = generate_image(full_prompt, gen_w, gen_h)
-        dims = save_image(raw, pages_dir / fname, clean_line_art=is_coloring, export_size=export_size)
-        print(f"   OK -> {fname} ({dims})", flush=True)
+        page_text = str(p.get("text", "")).strip()
+        story_blocks.append(f"[Page {idx}]\n{page_text}")
 
-        if args.type == "story":
-            story_lines.append(f"## Page {idx:02d}\n{p.get('text', '').strip()}\n")
-        else:
-            story_lines.append(f"Page {idx:02d}: {p.get('label', '').strip()}")
-
+        fname = f"page{idx}.{ext}"
+        print(f"[{idx}/{len(pages)}] Generating artwork/{fname}...", flush=True)
+        raw = generate_image(full_prompt, *gen_size)
+        info = save_print_ready(raw, art_dir / fname, export_size, clean_line_art=is_coloring)
+        print(f"   OK -> {fname} ({info})", flush=True)
         if idx < len(pages):
             time.sleep(1.5)
 
-    # 3. Save clean content files for your local book app
-    (out_dir / "book_content.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
-    (out_dir / "story_pages.txt").write_text("\n".join(story_lines), encoding="utf-8")
+    image_prompts["front_cover"] = front_prompt
+    image_prompts["back_cover"] = back_prompt
+    image_prompts["wrap_around_cover"] = wrap_prompt
+
+    # 4. Write story.txt, image_prompts.json, book_config.yaml, and kdp_metadata.txt
+    (out_dir / "story.txt").write_text("\n\n".join(story_blocks) + "\n", encoding="utf-8")
+    (out_dir / "image_prompts.json").write_text(
+        json.dumps(image_prompts, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    book_cfg = {
+        "title": str(plan.get("title", args.topic)).strip(),
+        "author": args.author,
+        "story": "story.txt",
+        "artwork": "artwork/",
+        "outdir": "outputs/",
+        "trim_size": args.trim_size,
+        "min_pages": max(24, len(pages)),
+        "binding": args.binding,
+        "paper_type": paper_type,
+        "book_type": args.book_type,
+        "back_cover_image": "artwork/cover_back.jpg",
+    }
+    (out_dir / "book_config.yaml").write_text(
+        yaml.safe_dump(book_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
 
     meta_txt = (
         f"TITLE: {plan.get('title', '')}\n"
-        f"SUBTITLE: {plan.get('subtitle', '')}\n\n"
+        f"SUBTITLE: {plan.get('subtitle', '')}\n"
+        f"AUTHOR: {args.author}\n"
+        f"TRIM_SIZE: {args.trim_size}\n\n"
         f"DESCRIPTION:\n{plan.get('kdp_description', '')}\n\n"
         f"KEYWORDS:\n" + ", ".join(plan.get("keywords", [])) + "\n"
     )
     (out_dir / "kdp_metadata.txt").write_text(meta_txt, encoding="utf-8")
-    print(f"DONE -> Ready for local book app in {out_dir}", flush=True)
+    print(f"DONE -> Ready to drop into local book-builder: {out_dir}", flush=True)
 
 
 if __name__ == "__main__":
