@@ -56,7 +56,7 @@ def deterministic_clean_hindi(text: str) -> tuple[str, list[str]]:
     words = cleaned.split()
     if len(words) < 6:
         notes.append(f"WARNING: Very short scene ({len(words)} words) — risk of short IndicF5 clip.")
-    elif len(words) > 28:
+    elif len(words) > 36:
         notes.append(f"WARNING: Long scene ({len(words)} words) — risk of IndicF5 cadence drift.")
 
     cleaned = re.sub(r"[,;:]+\s*।", "।", cleaned)
@@ -271,6 +271,21 @@ def main() -> None:
 
         if scene_notes:
             report["layer1_notes"][tag] = scene_notes
+
+    # Drop any repeated scenes caused by LLM repetition loops
+    seen_texts: set[str] = set()
+    unique_scenes = []
+    for sc in audio_script["scenes"]:
+        key = sc["text"].strip()
+        if sc["tag"] != "invocation_01" and key in seen_texts:
+            report["layer1_notes"].setdefault(sc["tag"], []).append(
+                "DROPPED: Duplicate hindi_text from LLM repetition loop."
+            )
+            visual_prompts.get("scenes", {}).pop(sc["tag"], None)
+            continue
+        seen_texts.add(key)
+        unique_scenes.append(sc)
+    audio_script["scenes"] = unique_scenes
 
     script_path.write_text(json.dumps(audio_script, ensure_ascii=False, indent=2), encoding="utf-8")
     prompts_path.write_text(json.dumps(visual_prompts, ensure_ascii=False, indent=2), encoding="utf-8")
