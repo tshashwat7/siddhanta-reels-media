@@ -9,9 +9,14 @@ on:
         default: ""
         type: string
       scenes:
-        description: "Number of story+moral scenes (10 = ~2-3 min, 35 = ~8-10 min)"
+        description: "Number of story+moral scenes (10 = ~2-3 min, 25 = ~6-8 min)"
         required: true
-        default: "10"
+        default: "25"
+        type: string
+      nfe_step:
+        description: "IndicF5 NFE steps (16 = faster full episode, 20/24 = max quality)"
+        required: false
+        default: "16"
         type: string
 
 permissions:
@@ -102,7 +107,7 @@ jobs:
   synthesize_voice:
     needs: plan_and_audit
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       HF_HOME: ${{ github.workspace }}/.hf_cache
       TOKENIZERS_PARALLELISM: "false"
@@ -158,9 +163,15 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           JOB_ID: ${{ needs.plan_and_audit.outputs.job_id }}
+          NFE_STEP: ${{ inputs.nfe_step }}
         run: |
+          NFE_ARGS=""
+          if [ -n "$NFE_STEP" ]; then
+            NFE_ARGS="--nfe-step ${NFE_STEP}"
+          fi
           python -u engine/synthesize_studio.py \
-            --script "scripts_inbox/auto/${JOB_ID}.json"
+            --script "scripts_inbox/auto/${JOB_ID}.json" \
+            ${NFE_ARGS}
 
       - name: Upload voice_dry.wav + voice_manifest.json
         uses: actions/upload-artifact@v4
