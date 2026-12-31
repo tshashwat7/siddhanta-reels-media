@@ -87,9 +87,10 @@ def call_llm_plan(book_type: str, topic: str, age_group: str, num_pages: int) ->
             "'pages' (list of objects: {'page': 1, 'text': '...', 'visual_prompt': '...'}).\n"
             "STRICT RULES:\n"
             "1. Each page 'text' is a short joyful 1-line title/caption for kids (e.g., 'A Friendly Baby Triceratops').\n"
-            "2. Every page must feature ONE distinct, joyful baby animal in a simple FULL-BODY standing or sitting pose on flat ground "
+            "2. Every page must feature ONE distinct, joyful animal in a simple FULL-BODY standing or sitting pose on flat ground "
             "(strictly AVOID climbing hills, peeking out of burrows/holes, curled into a ball, or jumping over fences). "
-            "Explicitly state correct anatomy (e.g., 'four legs, one tail' or 'two wings, two feet').\n"
+            "For birds (chick, duckling, turkey, owl, rooster), ALWAYS specify 'two wings neatly folded at its sides'—NEVER raised, spread, or flapping wings. "
+            "Explicitly state correct anatomy (e.g., 'four legs, one tail' or 'two folded wings, two feet').\n"
             "3. Never repeat the same subject across pages. Put the subject in the first 10 words of 'visual_prompt'."
         )
 
@@ -191,9 +192,10 @@ def audit_coloring_page(raw_bytes: bytes, subject_desc: str, timeout: int = 60) 
     prompt = (
         f"Expected kids coloring book subject: {subject_desc}\n"
         "Inspect this cartoon animal strictly for defects:\n"
-        "1. Extra legs, extra arms, extra tails, or extra wings.\n"
-        "2. Missing face/eyes, floating detached body parts, or body fused into the ground/hill.\n"
-        "3. Confusing or unreadable animal shape.\n"
+        "Set pass=false if:\n"
+        "- The drawing shows a human baby/person instead of an animal.\n"
+        "- The animal has 2 tails, extra legs/arms, extra wings (e.g., a bird with 4 wings or wings sticking out behind its head), or a tail growing from its chest/front.\n"
+        "- The face is missing or body parts are detached.\n"
         'Reply ONLY with valid JSON: {"pass": true/false, "reason": "short reason"}'
     )
     payload = {
@@ -240,14 +242,14 @@ def save_print_ready(
                 color_ref_dest.parent.mkdir(parents=True, exist_ok=True)
                 im.save(color_ref_dest, format="JPEG", quality=92, dpi=(300, 300), optimize=True)
 
-            # 2. Extract only the thick dark ink outlines (strips all bright pastel fills to pure white)
-            r, g, b = im.split()
-            r_px, g_px, b_px = r.getdata(), g.getdata(), b.getdata()
-            bw_data = [0 if max(rv, gv, bv) < 95 else 255 for rv, gv, bv in zip(r_px, g_px, b_px)]
-            bw = Image.new("L", im.size)
-            bw.putdata(bw_data)
-            # Smooth slight jaggedness and lock to pure #000000 / #FFFFFF
-            bw = bw.filter(ImageFilter.MedianFilter(size=3)).point(lambda p: 255 if p > 128 else 0, mode="1").convert("RGB")
+            # 2. Extract dark ink outlines (preserves dark-brown/orange outlines while stripping pastel fills)
+            gray = im.convert("L")
+            bw = gray.point(lambda p: 0 if p < 115 else 255, mode="L")
+            bw = (
+                bw.filter(ImageFilter.MedianFilter(size=3))
+                .point(lambda p: 255 if p > 128 else 0, mode="1")
+                .convert("RGB")
+            )
             bw.save(dest, format="PNG", dpi=(300, 300), optimize=True)
             return f"{bw.width}x{bw.height} PNG (B&W + Color Ref)"
 
