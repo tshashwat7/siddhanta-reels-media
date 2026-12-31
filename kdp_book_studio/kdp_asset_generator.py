@@ -126,18 +126,41 @@ def call_llm_plan(book_type: str, topic: str, age_group: str, num_pages: int) ->
 
 def generate_image(prompt: str, width: int, height: int, timeout: int = 180) -> bytes:
     acc, tok = _cf_creds()
-    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-2-klein-4b")
+    model = os.getenv("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
+    model_low = model.lower()
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}"
     headers = {"Authorization": f"Bearer {tok}"}
 
+    is_klein = "klein" in model_low
+    is_schnell = "schnell" in model_low
+
     for attempt, backoff in enumerate((2, 4, 8), start=1):
-        files = {
-            "prompt": (None, prompt),
-            "width": (None, str(width)),
-            "height": (None, str(height)),
-            "steps": (None, "4"),
-        }
-        r = requests.post(url, headers=headers, files=files, timeout=timeout)
+        if is_klein:
+            # FLUX.2 Klein 4B: multipart form-data (~104 Neurons/img)
+            files = {
+                "prompt": (None, prompt),
+                "width": (None, str(width)),
+                "height": (None, str(height)),
+                "steps": (None, "4"),
+            }
+            r = requests.post(url, headers=headers, files=files, timeout=timeout)
+        elif is_schnell:
+            # FLUX.1 Schnell (12B): JSON payload, no negative_prompt/seed (~173-250 Neurons/img)
+            payload = {
+                "prompt": prompt,
+                "steps": 6,
+            }
+            r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        else:
+            # Phoenix 1.0 / SDXL: JSON payload with width/height
+            payload = {
+                "prompt": prompt,
+                "width": width,
+                "height": height,
+                "steps": 25,
+            }
+            r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+
         if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
             print(f"   HTTP {r.status_code}; retrying in {backoff}s...", flush=True)
             time.sleep(backoff)
