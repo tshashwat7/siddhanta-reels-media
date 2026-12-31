@@ -36,9 +36,9 @@ STORY_STYLE = (
     "leave gentle breathing room at top or bottom for book text, no text, no letters, no watermark"
 )
 COLORING_STYLE = (
-    "Kids coloring book page, bold thick clean black ink outlines on pure solid white background, "
-    "simple large uncluttered shapes for young children, flat 2D line art, zero shading, "
-    "no gray tones, no gradients, no color, no text, no watermark, centered with clean white margin"
+    "Simple kids cartoon illustration with very thick solid black ink outlines and bright flat pastel fill colors, "
+    "pure solid white background, zero shading, no gradients, no dark shadows, no black fills, "
+    "full body clearly visible, simple large shapes, centered with clean white margin, no text, no watermark"
 )
 FRONT_COVER_STYLE = (
     "Vibrant children's picture book front cover illustration, eye-catching cheerful storybook art, "
@@ -87,7 +87,9 @@ def call_llm_plan(book_type: str, topic: str, age_group: str, num_pages: int) ->
             "'pages' (list of objects: {'page': 1, 'text': '...', 'visual_prompt': '...'}).\n"
             "STRICT RULES:\n"
             "1. Each page 'text' is a short joyful 1-line title/caption for kids (e.g., 'A Friendly Baby Triceratops').\n"
-            "2. Every page must feature ONE distinct, joyful, kid-friendly subject with simple bold shapes easy to color.\n"
+            "2. Every page must feature ONE distinct, joyful baby animal in a simple FULL-BODY standing or sitting pose on flat ground "
+            "(strictly AVOID climbing hills, peeking out of burrows/holes, curled into a ball, or jumping over fences). "
+            "Explicitly state correct anatomy (e.g., 'four legs, one tail' or 'two wings, two feet').\n"
             "3. Never repeat the same subject across pages. Put the subject in the first 10 words of 'visual_prompt'."
         )
 
@@ -155,23 +157,76 @@ def generate_image(prompt: str, width: int, height: int, timeout: int = 180) -> 
     return base64.b64decode(enc)
 
 
+def audit_coloring_page(raw_bytes: bytes, subject_desc: str, timeout: int = 60) -> tuple[bool, str]:
+    """Stage 1B: Catch extra limbs/tails, missing faces, or fused bodies before saving."""
+    acc, tok = _cf_creds()
+    model = os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/meta/llama-3.2-11b-vision-instruct")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}"
+    headers = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json"}
+
+    b64 = base64.b64encode(raw_bytes).decode("ascii")
+    prompt = (
+        f"Expected kids coloring book subject: {subject_desc}\n"
+        "Inspect this cartoon animal strictly for defects:\n"
+        "1. Extra legs, extra arms, extra tails, or extra wings.\n"
+        "2. Missing face/eyes, floating detached body parts, or body fused into the ground/hill.\n"
+        "3. Confusing or unreadable animal shape.\n"
+        'Reply ONLY with valid JSON: {"pass": true/false, "reason": "short reason"}'
+    )
+    payload = {
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                ],
+            }
+        ],
+        "max_tokens": 100,
+        "temperature": 0.0,
+    }
+    try:
+        r = requests.post(url, headers=headers, json=payload, timeout=timeout)
+        if not r.ok:
+            return True, f"vision_http_{r.status_code}"
+        raw = str(r.json().get("result", {}).get("response", "")).strip()
+        s, e = raw.find("{"), raw.rfind("}")
+        if s != -1 and e != -1:
+            data = json.loads(raw[s : e + 1])
+            return bool(data.get("pass", True)), str(data.get("reason", ""))
+    except Exception as exc:
+        return True, f"vision_skipped:{exc}"
+    return True, "ok"
+
+
 def save_print_ready(
     raw_bytes: bytes,
     dest: Path,
     target_size: tuple[int, int],
     clean_line_art: bool = False,
+    color_ref_dest: Path | None = None,
 ) -> str:
     with Image.open(BytesIO(raw_bytes)) as im:
         im = ImageOps.exif_transpose(im).convert("RGB")
         im = im.resize(target_size, Image.Resampling.LANCZOS)
 
         if clean_line_art:
-            # Force crisp pure #000000 black outlines on #FFFFFF white; save lossless PNG to avoid JPEG artifacts
-            gray = ImageOps.autocontrast(im.convert("L"), cutoff=2)
-            gray = gray.filter(ImageFilter.SHARPEN)
-            bw = gray.point(lambda p: 255 if p > 185 else 0, mode="1").convert("RGB")
+            # 1. Save exact matching full-color reference image
+            if color_ref_dest:
+                color_ref_dest.parent.mkdir(parents=True, exist_ok=True)
+                im.save(color_ref_dest, format="JPEG", quality=92, dpi=(300, 300), optimize=True)
+
+            # 2. Extract only the thick dark ink outlines (strips all bright pastel fills to pure white)
+            r, g, b = im.split()
+            r_px, g_px, b_px = r.getdata(), g.getdata(), b.getdata()
+            bw_data = [0 if max(rv, gv, bv) < 95 else 255 for rv, gv, bv in zip(r_px, g_px, b_px)]
+            bw = Image.new("L", im.size)
+            bw.putdata(bw_data)
+            # Smooth slight jaggedness and lock to pure #000000 / #FFFFFF
+            bw = bw.filter(ImageFilter.MedianFilter(size=3)).point(lambda p: 255 if p > 128 else 0, mode="1").convert("RGB")
             bw.save(dest, format="PNG", dpi=(300, 300), optimize=True)
-            return f"{bw.width}x{bw.height} PNG (B&W 300 DPI)"
+            return f"{bw.width}x{bw.height} PNG (B&W + Color Ref)"
 
         im.save(dest, format="JPEG", quality=95, subsampling=0, dpi=(300, 300), optimize=True)
         return f"{im.width}x{im.height} JPG (RGB 300 DPI)"
@@ -226,6 +281,7 @@ def main() -> None:
 
     # 3. Generate Interior Pages (page1.jpg..pageN.jpg, or lossless page1.png for coloring_book)
     ext = "png" if is_coloring else "jpg"
+    ref_dir = art_dir / "color_ref"
     for idx, p in enumerate(pages, 1):
         desc = str(p.get("visual_prompt", "")).strip()
         full_prompt = f"{desc}. {page_style}"
@@ -235,9 +291,23 @@ def main() -> None:
         story_blocks.append(f"[Page {idx}]\n{page_text}")
 
         fname = f"page{idx}.{ext}"
-        print(f"[{idx}/{len(pages)}] Generating artwork/{fname}...", flush=True)
-        raw = generate_image(full_prompt, *gen_size)
-        info = save_print_ready(raw, art_dir / fname, export_size, clean_line_art=is_coloring)
+        max_tries = 3 if is_coloring else 1
+        raw = b""
+        for attempt in range(1, max_tries + 1):
+            print(f"[{idx}/{len(pages)}] Generating artwork/{fname} (try {attempt}/{max_tries})...", flush=True)
+            raw = generate_image(full_prompt, *gen_size)
+            if not is_coloring or attempt == max_tries:
+                break
+            passed, reason = audit_coloring_page(raw, desc)
+            if passed:
+                print(f"   Vision Audit PASS ({reason})", flush=True)
+                break
+            print(f"   Vision Audit REJECTED ({reason}) -> regenerating...", flush=True)
+            full_prompt = f"{desc}, strictly accurate animal anatomy, simple full body pose. {page_style}"
+            time.sleep(1.5)
+
+        ref_dest = (ref_dir / f"page{idx}.jpg") if is_coloring else None
+        info = save_print_ready(raw, art_dir / fname, export_size, clean_line_art=is_coloring, color_ref_dest=ref_dest)
         print(f"   OK -> {fname} ({info})", flush=True)
         if idx < len(pages):
             time.sleep(1.5)
