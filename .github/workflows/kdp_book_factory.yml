@@ -54,6 +54,14 @@ on:
         options:
           - account_1
           - account_2
+      image_model:
+        description: "Cloudflare image model (flux-1-schnell = 12B stronger anatomy, flux-2-klein-4b = 4B cheapest)"
+        required: true
+        default: "@cf/black-forest-labs/flux-1-schnell"
+        type: choice
+        options:
+          - "@cf/black-forest-labs/flux-1-schnell"
+          - "@cf/black-forest-labs/flux-2-klein-4b"
 
 jobs:
   generate_book_bundle:
@@ -77,6 +85,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
         run: |
           python -u kdp_book_studio/kdp_asset_generator.py \
             --book-type "${{ inputs.book_type }}" \
