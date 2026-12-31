@@ -1,48 +1,54 @@
-name: KDP Kids Book & Painting Factory (1-Click)
+name: KDP Kids Book & Coloring Factory (1-Click)
 
 on:
   workflow_dispatch:
     inputs:
       book_type:
-        description: "Book type (story = illustrated story, coloring = B&W painting/coloring)"
+        description: "Book type matching src/config.py"
         required: true
-        default: "story"
+        default: "advanced_story"
         type: choice
         options:
-          - story
-          - coloring
+          - advanced_story
+          - standard_story
+          - coloring_book
       topic:
-        description: "Story idea or coloring theme (e.g., 'A brave little elephant learning to share' or 'Cute Dinosaurs')"
+        description: "Story idea or coloring theme"
         required: true
-        default: "A curious little squirrel's forest adventure"
+        default: "A little sunflower who stays awake to watch the stars"
+        type: string
+      author:
+        description: "Author name for book_config.yaml"
+        required: true
+        default: "Shaanvi"
+        type: string
+      trim_size:
+        description: "Trim size matching src/trim_sizes.py"
+        required: true
+        default: "8.5x8.5"
+        type: choice
+        options:
+          - "8.5x8.5"
+          - "8x10"
+          - "8.25x8.25"
+          - "7x9"
+          - "6x9"
+          - "7x10"
+          - "5x8"
+          - "8.5x11"
+      pages:
+        description: "Number of interior pages (24 recommended for KDP)"
+        required: true
+        default: "24"
         type: string
       age_group:
         description: "Target age group"
         required: true
         default: "4-8 years"
         type: string
-      pages:
-        description: "Number of interior pages (story: 16-24, coloring: 25-35)"
-        required: true
-        default: "20"
-        type: string
-      aspect:
-        description: "Image aspect (square = 8.5x8.5, portrait = 8.5x11)"
-        required: true
-        default: "square"
-        type: choice
-        options:
-          - square
-          - portrait
-          - landscape
-      export_res:
-        description: "Optional exact WxH resize for your local app (e.g. 2550x2550 or leave blank for native 1024px)"
-        required: false
-        default: ""
-        type: string
 
 jobs:
-  generate_book_assets:
+  generate_book_bundle:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -56,30 +62,26 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install lightweight dependencies
-        run: pip install -q requests Pillow
+      - name: Install dependencies
+        run: pip install -q requests Pillow PyYAML
 
-      - name: Generate Book Script & Images ($0 Cloudflare Workers AI)
+      - name: Generate Book Manuscript, Config & 300 DPI Artwork ($0 Cloudflare)
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          RES_ARG=""
-          if [ -n "${{ inputs.export_res }}" ]; then
-            RES_ARG="--export-res ${{ inputs.export_res }}"
-          fi
           python -u kdp_book_studio/kdp_asset_generator.py \
-            --type "${{ inputs.book_type }}" \
+            --book-type "${{ inputs.book_type }}" \
             --topic "${{ inputs.topic }}" \
-            --age-group "${{ inputs.age_group }}" \
+            --author "${{ inputs.author }}" \
+            --trim-size "${{ inputs.trim_size }}" \
             --pages "${{ inputs.pages }}" \
-            --aspect "${{ inputs.aspect }}" \
-            --out-dir "out_book" \
-            ${RES_ARG}
+            --age-group "${{ inputs.age_group }}" \
+            --out-dir "out_book"
 
-      - name: Upload Ready-to-Import Book Asset ZIP
+      - name: Upload Ready-to-Build Book Bundle ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: kdp-${{ inputs.book_type }}-book-${{ github.run_number }}
+          name: kdp-${{ inputs.book_type }}-${{ github.run_number }}
           path: out_book/
           retention-days: 14
