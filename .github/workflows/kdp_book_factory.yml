@@ -1,0 +1,85 @@
+name: KDP Kids Book & Painting Factory (1-Click)
+
+on:
+  workflow_dispatch:
+    inputs:
+      book_type:
+        description: "Book type (story = illustrated story, coloring = B&W painting/coloring)"
+        required: true
+        default: "story"
+        type: choice
+        options:
+          - story
+          - coloring
+      topic:
+        description: "Story idea or coloring theme (e.g., 'A brave little elephant learning to share' or 'Cute Dinosaurs')"
+        required: true
+        default: "A curious little squirrel's forest adventure"
+        type: string
+      age_group:
+        description: "Target age group"
+        required: true
+        default: "4-8 years"
+        type: string
+      pages:
+        description: "Number of interior pages (story: 16-24, coloring: 25-35)"
+        required: true
+        default: "20"
+        type: string
+      aspect:
+        description: "Image aspect (square = 8.5x8.5, portrait = 8.5x11)"
+        required: true
+        default: "square"
+        type: choice
+        options:
+          - square
+          - portrait
+          - landscape
+      export_res:
+        description: "Optional exact WxH resize for your local app (e.g. 2550x2550 or leave blank for native 1024px)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  generate_book_assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout kdp-book-studio branch
+        uses: actions/checkout@v4
+        with:
+          ref: kdp-book-studio
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight dependencies
+        run: pip install -q requests Pillow
+
+      - name: Generate Book Script & Images ($0 Cloudflare Workers AI)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          RES_ARG=""
+          if [ -n "${{ inputs.export_res }}" ]; then
+            RES_ARG="--export-res ${{ inputs.export_res }}"
+          fi
+          python -u kdp_book_studio/kdp_asset_generator.py \
+            --type "${{ inputs.book_type }}" \
+            --topic "${{ inputs.topic }}" \
+            --age-group "${{ inputs.age_group }}" \
+            --pages "${{ inputs.pages }}" \
+            --aspect "${{ inputs.aspect }}" \
+            --out-dir "out_book" \
+            ${RES_ARG}
+
+      - name: Upload Ready-to-Import Book Asset ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: kdp-${{ inputs.book_type }}-book-${{ github.run_number }}
+          path: out_book/
+          retention-days: 14
