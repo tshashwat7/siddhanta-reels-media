@@ -1,4 +1,4 @@
-name: Lofi Image Factory (Manual)
+name: Lofi Image & Loop Factory (1-Click)
 
 on:
   workflow_dispatch:
@@ -50,7 +50,7 @@ on:
           - couple_05_night_train_journey
           - couple_06_autumn_park_walk
       custom_story_idea:
-        description: "Custom story idea (leave blank to use story_preset; fill in to override once presets are done)"
+        description: "Custom story idea (leave blank to use story_preset; fill in to override)"
         required: false
         default: ""
         type: string
@@ -96,20 +96,26 @@ on:
         required: true
         default: "1-4"
         type: string
-      custom_beats:
-        description: "Optional comma-separated exact scene beats (or 1-2 scene re-rolls)"
-        required: false
-        default: ""
-        type: string
+      animate_loops:
+        description: "Auto-render 16s seamless MP4 loops + xfade preview reel right after images"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - rain_and_glow
+          - stars_and_glow
+          - cozy_glow_only
+          - off
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  generate_lofi_images:
+  generate_and_animate_lofi:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
 
     steps:
       - name: Checkout kdp-book-studio branch
@@ -117,13 +123,20 @@ jobs:
         with:
           ref: kdp-book-studio
 
+      - name: Install FFmpeg (when animation is enabled)
+        if: ${{ inputs.animate_loops != 'off' && inputs.batch_range != '0' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -n 1
+
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install --no-cache-dir requests Pillow PyYAML
+        run: pip install --no-cache-dir requests Pillow PyYAML numpy
 
       - name: Download Day-1 plan.json (if plan_run_id provided)
         if: ${{ inputs.plan_run_id != '' }}
@@ -145,7 +158,7 @@ jobs:
           cp "$PLAN_PATH" /tmp/plan.json
           echo "Restored plan.json from run $PLAN_RUN_ID"
 
-      - name: Run Lofi Image Factory ($0 Cloudflare)
+      - name: Step 1 — Generate Lofi Images ($0 Cloudflare)
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_3' && secrets.CLOUDFLARE_ACCOUNT_ID_3 || (inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID) }}
           CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_3' && secrets.CLOUDFLARE_API_TOKEN_3 || (inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN) }}
@@ -156,7 +169,6 @@ jobs:
           FORMAT_AND_SCENES: ${{ inputs.format_and_scenes }}
           BATCH_RANGE: ${{ inputs.batch_range }}
           TOPIC: ${{ inputs.custom_story_idea }}
-          SUBJECTS: ${{ inputs.custom_beats }}
         run: |
           ARGS=(
             --mode "$MODE"
@@ -175,12 +187,33 @@ jobs:
           if [ -n "$BANK_ID" ] && [ "$BANK_ID" != "none" ]; then
             ARGS+=(--bank-id "$BANK_ID")
           fi
-          if [ -n "$SUBJECTS" ]; then
-            ARGS+=(--subjects "$SUBJECTS")
-          fi
           python -u kdp_book_studio/unified_image_factory.py "${ARGS[@]}"
 
-      - name: Upload Lofi Image Batch ZIP
+      - name: Step 2 — Render Seamless 16s Loops + Crossfade Preview ($0 CPU)
+        if: ${{ inputs.animate_loops != 'off' && inputs.batch_range != '0' }}
+        env:
+          EFFECT: ${{ inputs.animate_loops }}
+          FORMAT_AND_SCENES: ${{ inputs.format_and_scenes }}
+        run: |
+          W=1920; H=1080
+          if [[ "$FORMAT_AND_SCENES" == *"9x16_shorts"* ]]; then
+            W=1080; H=1920
+          elif [[ "$FORMAT_AND_SCENES" == *"1x1_cover"* ]]; then
+            W=1080; H=1080
+          fi
+          python -u kdp_book_studio/lofi_loop_animator.py \
+            --input-dir out_lofi/backgrounds \
+            --out-dir out_lofi/loops \
+            --effect "$EFFECT" \
+            --rain-mask window \
+            --loop-sec 16 \
+            --fps 24 \
+            --width "$W" \
+            --height "$H" \
+            --zoom 0.008 \
+            --preview-reel
+
+      - name: Upload Lofi Images + Animated Loops ZIP
         uses: actions/upload-artifact@v4
         with:
           name: lofi-${{ inputs.story_preset }}-${{ inputs.batch_range }}-run${{ github.run_number }}
