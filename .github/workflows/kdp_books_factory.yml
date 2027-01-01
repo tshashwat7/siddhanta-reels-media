@@ -30,6 +30,7 @@ on:
         options:
           - account_1
           - account_2
+          - account_3
       plan_run_id:
         description: "Day 2+ ONLY: Paste Day 1 Run ID to reuse plan.json (0 LLM Neurons, locks story/seed)"
         required: false
@@ -138,8 +139,8 @@ jobs:
 
       - name: Run KDP Books Factory ($0 Cloudflare)
         env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_3' && secrets.CLOUDFLARE_ACCOUNT_ID_3 || (inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID) }}
+          CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_3' && secrets.CLOUDFLARE_API_TOKEN_3 || (inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN) }}
           CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
           MODE: ${{ inputs.mode }}
           TOPIC: ${{ inputs.topic }}
