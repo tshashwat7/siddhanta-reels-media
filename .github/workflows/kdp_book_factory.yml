@@ -96,23 +96,31 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
+          BOOK_TYPE: ${{ inputs.book_type }}
+          TOPIC: ${{ inputs.topic }}
+          AUTHOR: ${{ inputs.author }}
+          TRIM_SIZE: ${{ inputs.trim_size }}
+          PAGES: ${{ inputs.pages }}
+          AGE_GROUP: ${{ inputs.age_group }}
+          SUBJECTS: ${{ inputs.subjects }}
+          SKIP_COVERS: ${{ inputs.skip_covers }}
         run: |
-          EXTRA_ARGS=""
-          if [ -n "${{ inputs.subjects }}" ]; then
-            EXTRA_ARGS="--subjects \"${{ inputs.subjects }}\""
+          ARGS=(
+            --book-type "$BOOK_TYPE"
+            --topic "$TOPIC"
+            --author "$AUTHOR"
+            --trim-size "$TRIM_SIZE"
+            --pages "$PAGES"
+            --age-group "$AGE_GROUP"
+            --out-dir "out_book"
+          )
+          if [ -n "$SUBJECTS" ]; then
+            ARGS+=(--subjects "$SUBJECTS")
           fi
-          if [ "${{ inputs.skip_covers }}" = "true" ]; then
-            EXTRA_ARGS="${EXTRA_ARGS} --skip-covers"
+          if [ "$SKIP_COVERS" = "true" ]; then
+            ARGS+=(--skip-covers)
           fi
-          eval python -u kdp_book_studio/kdp_asset_generator.py \
-            --book-type "${{ inputs.book_type }}" \
-            --topic "${{ inputs.topic }}" \
-            --author "${{ inputs.author }}" \
-            --trim-size "${{ inputs.trim_size }}" \
-            --pages "${{ inputs.pages }}" \
-            --age-group "${{ inputs.age_group }}" \
-            --out-dir "out_book" \
-            ${EXTRA_ARGS}
+          python -u kdp_book_studio/kdp_asset_generator.py "${ARGS[@]}"
 
       - name: Upload Ready-to-Build Book Bundle ZIP
         uses: actions/upload-artifact@v4
