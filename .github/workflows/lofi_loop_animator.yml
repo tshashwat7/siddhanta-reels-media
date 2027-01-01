@@ -1,0 +1,145 @@
+name: Lofi Loop Animator (CPU Seamless Loops)
+
+on:
+  workflow_dispatch:
+    inputs:
+      lofi_run_ids:
+        description: "Comma-separated Lofi Image Factory Run IDs (e.g. '12345678' or '12345678,12345699' for Day 1+2)"
+        required: true
+        type: string
+      effect:
+        description: "Animation preset (auto = warm lamp/fire glow + window rain + twinkling stars + dust)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - rain_and_glow
+          - stars_and_glow
+          - cozy_glow_only
+      rain_mask:
+        description: "Rain coverage ('window' favors cool windows/night sky; 'full' covers entire balcony/street)"
+        required: true
+        default: "window"
+        type: choice
+        options:
+          - window
+          - full
+      loop_sec:
+        description: "Seamless loop duration in seconds"
+        required: true
+        default: "16"
+        type: choice
+        options:
+          - "12"
+          - "16"
+      fps:
+        description: "Framerate (24fps = authentic anime Lofi look & fast CPU render)"
+        required: true
+        default: "24"
+        type: choice
+        options:
+          - "24"
+          - "30"
+      aspect_ratio:
+        description: "Output dimensions matching your generated images"
+        required: true
+        default: "1920x1080"
+        type: choice
+        options:
+          - "1920x1080"
+          - "1080x1920"
+          - "1080x1080"
+      breathing_zoom:
+        description: "Subtle breathing camera zoom ('0.008' subtle, '0.0' completely locked camera)"
+        required: true
+        default: "0.008"
+        type: choice
+        options:
+          - "0.008"
+          - "0.012"
+          - "0.0"
+      build_preview_reel:
+        description: "Also stitch all scene loops into one crossfaded preview_reel_xfade.mp4"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  animate_lofi_loops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout kdp-book-studio branch
+        uses: actions/checkout@v4
+        with:
+          ref: kdp-book-studio
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies (Pillow + NumPy; FFmpeg is preinstalled)
+        run: |
+          pip install --no-cache-dir Pillow numpy
+          ffmpeg -version | head -n 1
+
+      - name: Download Lofi PNG scenes from Run ID(s)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_IDS: ${{ inputs.lofi_run_ids }}
+        run: |
+          mkdir -p /tmp/lofi_scenes_in /tmp/lofi_dl
+          IFS=',' read -ra IDS <<< "$RUN_IDS"
+          for raw_id in "${IDS[@]}"; do
+            rid=$(echo "$raw_id" | tr -d ' ')
+            if ! [[ "$rid" =~ ^[0-9]+$ ]]; then
+              echo "Invalid Run ID: '$rid'" >&2
+              exit 1
+            fi
+            rm -rf /tmp/lofi_dl/*
+            gh run download "$rid" --dir /tmp/lofi_dl
+            find /tmp/lofi_dl -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" \) -exec cp -n {} /tmp/lofi_scenes_in/ \;
+          done
+          ls -la /tmp/lofi_scenes_in
+
+      - name: Render Seamless 1080p Lofi Loops ($0 CPU)
+        env:
+          EFFECT: ${{ inputs.effect }}
+          RAIN_MASK: ${{ inputs.rain_mask }}
+          LOOP_SEC: ${{ inputs.loop_sec }}
+          FPS: ${{ inputs.fps }}
+          ASPECT: ${{ inputs.aspect_ratio }}
+          ZOOM: ${{ inputs.breathing_zoom }}
+          PREVIEW: ${{ inputs.build_preview_reel }}
+        run: |
+          W="${ASPECT%x*}"
+          H="${ASPECT#*x}"
+          ARGS=(
+            --input-dir /tmp/lofi_scenes_in
+            --out-dir out_loops
+            --effect "$EFFECT"
+            --rain-mask "$RAIN_MASK"
+            --loop-sec "$LOOP_SEC"
+            --fps "$FPS"
+            --width "$W"
+            --height "$H"
+            --zoom "$ZOOM"
+          )
+          if [ "$PREVIEW" = "true" ]; then
+            ARGS+=(--preview-reel)
+          fi
+          python -u kdp_book_studio/lofi_loop_animator.py "${ARGS[@]}"
+
+      - name: Upload Animated Lofi Loops ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: lofi-loops-${{ inputs.effect }}-run${{ github.run_number }}
+          path: out_loops/**
+          retention-days: 30
