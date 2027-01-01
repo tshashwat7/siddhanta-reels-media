@@ -62,16 +62,17 @@ STYLE_PRESETS: dict[str, str] = {
         "STRICTLY ZERO HUMANS, no people, no characters, no text, no watermark"
     ),
     "lofi_scene_full": (
-        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot where cozy detailed surroundings fill 70% of the frame, "
-        "warm glowing amber lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
-        "lush potted plants, stacked books, cozy clutter, soft pastel shadows, "
-        "relaxed character shown smaller in side-profile or back-view, no text, no letters, no watermark"
+        "Wide-angle establishing 2D anime illustration in Studio Ghibli and Chillhop Lo-Fi style, "
+        "richly detailed cozy architecture and environment filling 80% of the frame, small full-body character nestled naturally in the space, "
+        "warm glowing amber lamp or fireplace light contrasting with deep indigo twilight or rainy night sky through large windows, "
+        "warm wood textures, rugs, potted plants, stacked books, soft painterly shading, no text, no letters, no watermark"
     ),
     "lofi_story_arc": (
-        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot where cozy detailed surroundings fill 70% of the frame, "
-        "warm glowing amber lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
-        "lush potted plants, stacked books, cozy clutter, soft pastel shadows, gentle nostalgic lo-fi color grading, "
-        "subject shown smaller in relaxed side-profile or back-view, no text, no letters, no watermark, no border"
+        "Wide-angle establishing 2D anime illustration in Studio Ghibli and Chillhop Lo-Fi style, "
+        "richly detailed cozy architecture and environment filling 80% of the frame, small full-body subject nestled naturally in the lower center or side of the wide room, "
+        "warm glowing amber lamp or fireplace light contrasting with deep indigo twilight or rainy night sky through large windows, "
+        "warm wood textures, patterned rugs, potted plants, stacked books, soft painterly shading, gentle nostalgic lo-fi color grading, "
+        "no text, no letters, no watermark, no border"
     ),
 }
 
@@ -94,12 +95,14 @@ NEGATIVE_PRESETS: dict[str, str] = {
         "bright midday sun, harsh daylight, text, letters, watermark, logo, signature, blurry, photorealistic 3D"
     ),
     "lofi_scene_full": (
-        "close-up portrait, office suit, button-down shirt, corporate clothes, bright midday sun, "
+        "close-up, medium shot, portrait, upper body shot, waist-up shot, cropped legs, double headphones, two headphones, "
+        "office suit, button-down shirt, corporate clothes, bright midday sun, "
         "extra fingers, deformed hands, distorted face, crowd, "
         "text, letters, watermark, logo, signature, blurry, low quality, 3D CGI"
     ),
     "lofi_story_arc": (
-        "close-up portrait, office suit, button-down shirt, corporate clothes, leather belt, bright midday sun, harsh daylight, "
+        "close-up, medium shot, portrait, upper body shot, waist-up shot, cropped legs, zoomed in, double headphones, two headphones, "
+        "office suit, button-down shirt, corporate clothes, leather belt, bright midday sun, harsh daylight, "
         "extra fingers, deformed hands, tangled arms, fused bodies, distorted face, gender swap, outfit change, "
         "crowd, extra people, text, letters, watermark, logo, signature, blurry, low quality, 3D CGI"
     ),
@@ -231,18 +234,18 @@ def call_llm_plan(
         )
     elif mode == "lofi_story_arc":
         sys_prompt = (
-            "You are a Lofi Girl and Chillhop YouTube visual director. Return ONLY valid JSON:\n"
+            "You are a Studio Ghibli and Chillhop YouTube visual director. Return ONLY valid JSON:\n"
             '{"title": "...", "subtitle": "Cozy Lo-Fi Visual Story Arc", '
-            '"character_sheet": {"lead": "explicit gender/age + cozy streetwear for solo person OR both people in a couple"}, '
+            '"character_sheet": {"lead": "explicit gender/age + cozy knitwear/hoodie for solo person OR both people in a couple"}, '
             '"pages": [{"page": 1, "text": "short 3-5 word scene beat label", "visual_prompt": "..."}]}\n'
-            "STRICT RULES FOR LOFI GIRL / CHILLHOP VIBE (SOLO OR COUPLE):\n"
-            "1. character_sheet MUST start with EXPLICIT GENDER for every person—e.g. solo ('young woman in her early 20s wearing an oversized sage-green hoodie, messy brown bun, headphones') "
-            "OR couple ('cozy young couple: a young woman in an oversized cream knit sweater and dark jeans, and a young man in a loose navy hoodie and khaki pants'). "
-            "STRICTLY FORBID formal/office clothes (no button-down shirts, no suits, no leather belts, no watches).\n"
-            "2. REPEAT the exact character_sheet description VERBATIM in the FIRST 25 words of EVERY scene's visual_prompt so the exact same person/couple stays in the exact same cozy outfit across all scenes.\n"
-            "3. EVERY visual_prompt MUST start with 'Wide environmental shot of ...' so the cozy room, balcony, park, cafe, or coast (potted plants, warm lamp glow, books, fairy lights, raindrops) fills 70% of the frame and the character(s) appear smaller inside the scene.\n"
-            "4. EVERY visual_prompt MUST explicitly state consistent evening/twilight/night lighting (e.g., 'deep indigo twilight sky, warm amber desk lamp glow' or 'rainy midnight streetlamps')—NEVER jump to bright daytime sunshine.\n"
-            "5. Use relaxed side-profile or back-view poses only. For couples, use safe poses: sitting side-by-side on a bench, walking side-by-side under a shared umbrella, or leaning shoulder-to-shoulder from behind—NEVER tight front-facing embraces or tangled hands. Zero text, zero crowds."
+            "STRICT RULES FOR 80% ENVIRONMENT / 20% CHARACTER LOFI FRAMING:\n"
+            "1. ENVIRONMENT-FIRST ORDERING (CRITICAL): EVERY visual_prompt MUST begin with a 20-30 word wide-angle architectural/environmental description FIRST "
+            "(e.g., 'Wide-angle interior establishing shot of a spacious cozy wooden attic cabin with exposed beams, glowing stone fireplace, large arched rainy window, sofa, rug, and warm table lamp...') "
+            "BEFORE mentioning the character(s) so the cozy space fills 80% of the frame.\n"
+            "2. SMALL FULL-BODY SUBJECT SECOND: Place the exact character_sheet description verbatim AFTER the room/setting, explicitly writing 'small in the lower center of the wide frame, full body visible' (or 'small on the side of the wide room, full body visible').\n"
+            "3. character_sheet MUST start with EXPLICIT GENDER and cozy knitwear/hoodies (NO office clothes, NO button-down shirts, NO leather belts, and NEVER write 'headphones around neck').\n"
+            "4. EVERY visual_prompt MUST explicitly state consistent twilight/evening/rainy-night lighting (warm amber lamp/firelight vs deep indigo night sky)—NEVER bright daytime sunshine.\n"
+            "5. Relaxed natural poses only. For couples: sitting side-by-side on a rug/bench, walking side-by-side under a shared umbrella, or leaning shoulder-to-shoulder from behind. Zero text, zero crowds."
         )
     else:  # lofi_scene_full
         sys_prompt = (

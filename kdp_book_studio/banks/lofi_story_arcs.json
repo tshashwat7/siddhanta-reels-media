@@ -1,74 +1,86 @@
 {
   "solo_01_midnight_study": {
-    "title": "Midnight Study & Balcony Coffee",
+    "title": "Midnight Study & High-Rise Coffee",
     "cast_type": "solo",
-    "character_sheet": "young woman in her early 20s wearing an oversized sage-green hoodie, dark sweatpants, headphones around her neck, messy brown bun",
-    "story_idea": "Desk study at midnight -> kitchen coffee -> high-rise night skyline -> breezy balcony -> midnight rain outside window"
+    "recommended_recipe": "lofi_01_chillhop",
+    "character_sheet": "young woman in her early 20s with messy brown hair in a loose bun, round glasses, wearing an oversized sage-green knit hoodie, dark sweatpants, and cozy wool socks",
+    "story_idea": "Studying at a warm lamp-lit desk in a plant-filled bedroom at twilight, brewing steaming coffee in a cozy apartment kitchen overlooking night city lights, standing by a tall high-rise window watching the twinkling skyline, sitting on a breezy lantern-lit balcony with a coffee mug, curling up on a sofa watching midnight rain streak the window, and relaxing in a fairy-lit reading nook with a book"
   },
   "solo_02_vinyl_rainy_room": {
-    "title": "Vinyl & Rainy Room",
+    "title": "Dusty Vinyl & Rainy Apartment Night",
     "cast_type": "solo",
-    "character_sheet": "young woman in her early 20s wearing an oversized terracotta knit sweater, dark comfy joggers, round glasses, loose shoulder-length dark hair",
-    "story_idea": "Spinning vinyl at dusk -> browsing record crates -> retro kitchen tea -> neon rainy window -> sleeping orange cat by turntables"
+    "recommended_recipe": "lofi_02_dusty_boombap",
+    "character_sheet": "young man in his early 20s with messy dark hair, wearing over-ear vintage headphones, an oversized rust-orange hoodie, relaxed charcoal joggers, and warm socks",
+    "story_idea": "Placing a record on a spinning vinyl turntable in a spacious plant-filled 90s apartment at dusk, sitting on a patterned floor rug flipping through record crates by warm amber lamp light, brewing hot tea in a cozy retro kitchen, leaning near a rain-streaked apartment window watching neon street reflections, sketching at a cluttered wooden desk with a glowing lamp, and relaxing on a sofa beside a sleeping cat"
   },
   "solo_03_monsoon_chai_veranda": {
-    "title": "Monsoon Chai Veranda",
+    "title": "Monsoon Veranda & Kulhad Chai",
     "cast_type": "solo",
-    "character_sheet": "young man in his early 20s wearing an oversized charcoal-gray hoodie, dark casual pants, wire-rim glasses, tousled black hair",
-    "story_idea": "Hillside wooden veranda at dusk -> pouring steaming kulhad chai -> heavy monsoon rain -> glowing brass lantern -> shuttered window night view"
+    "recommended_recipe": "lofi_08_monsoon_piano",
+    "character_sheet": "young Indian woman in her early 20s with dark hair in a loose braid, wearing an oversized mustard-yellow knit cardigan over a cream tee and relaxed cotton pants",
+    "story_idea": "Reading a book on a wide sheltered hillside wooden veranda as deep indigo monsoon clouds roll in, pouring steaming kulhad chai in a warm brass-lit kitchen, sitting on a cushioned wooden chair watching heavy rain fall over lush wet trees, lighting a warm lantern along the veranda at twilight, journaling beside a tall rain-streaked shuttered window, and resting on a cozy rug listening to midnight rain"
   },
   "solo_04_late_night_jazz_cafe": {
-    "title": "Late-Night Jazz Cafe",
+    "title": "Rainy Night Jazz Cafe Sketchbook",
     "cast_type": "solo",
-    "character_sheet": "young woman in her early 20s wearing an oversized camel wool sweater, dark pleated skirt, beanie, over-ear headphones",
-    "story_idea": "Corner jazz cafe booth -> espresso counter -> fogged rainy window -> clear umbrella walk -> lantern-lit canal bridge at night"
+    "recommended_recipe": "lofi_04_jazz_hop",
+    "character_sheet": "young woman in her early 20s wearing a cozy cream knit beanie, oversized burgundy sweater, loose denim jeans, and sneakers",
+    "story_idea": "Sketching in a wide wood-paneled corner jazz cafe booth at twilight under glowing pendant lamps, waiting by a vintage brass espresso counter as rain begins outside, sitting beside a tall fogged cafe window with a steaming mug, walking down a quiet lamp-lit rainy street holding a clear umbrella, pausing on a peaceful stone canal bridge watching lantern reflections, and settling into her warm fairy-lit apartment room"
   },
   "solo_05_sunset_rooftop_chill": {
-    "title": "Sunset Rooftop Chill",
+    "title": "Golden Dusk Rooftop to Midnight Loft",
     "cast_type": "solo",
-    "character_sheet": "young man in his early 20s wearing an oversized dusty-blue hoodie, dark jeans, wireless headphones, messy dark hair",
-    "story_idea": "Golden dusk rooftop -> string lights glowing -> evening city overpass -> warm loft desk -> starry night skyline"
+    "recommended_recipe": "lofi_05_lofi_house",
+    "character_sheet": "young man in his early 20s with short wavy black hair, wearing an olive-green bomber jacket over a cream hoodie and dark relaxed trousers",
+    "story_idea": "Standing by a wide apartment rooftop garden railing at purple-orange twilight watching the distant city skyline glow, sitting in a rooftop lounge chair under warm string lights with a mug, walking along a quiet evening overpass overlooking shimmering traffic bokeh, stopping outside a warmly lit corner cafe at dusk, relaxing on a wide sofa in a plant-filled loft studio, and gazing out tall loft windows at the starry midnight skyline"
   },
   "solo_06_train_to_hills": {
-    "title": "Night Train to the Hills",
+    "title": "Twilight Train to Misty Mountain Cabin",
     "cast_type": "solo",
-    "character_sheet": "young woman in her early 20s wearing an oversized mustard knit cardigan over a cream tee, dark jeans, braided hair",
-    "story_idea": "Twilight train window -> raindrops on train glass -> lantern-lit hill station -> misty pine path -> cozy wooden cabin porch at night"
+    "recommended_recipe": "lofi_06_synth_chill",
+    "character_sheet": "young woman in her early 20s with shoulder-length dark hair, wearing a chunky navy knit sweater, soft plaid scarf, and dark jeans",
+    "story_idea": "Sitting beside a wide vintage commuter train window at deep twilight watching misty hills and distant lights pass by, resting quietly as evening rain dots the train glass, stepping onto a quiet lantern-lit hillside wooden station platform, walking a peaceful pine-lined path under a crescent moon, sitting on a rug beside a glowing stone fireplace in a wooden attic cabin, and watching stars from the quiet cabin veranda"
   },
   "couple_01_garden_to_coast": {
-    "title": "Twilight Garden to Misty Coast",
+    "title": "Couple: Garden Bench to Rainy Coast",
     "cast_type": "couple",
-    "character_sheet": "cozy young couple: a young woman in an oversized cream knit sweater and dark jeans, and a young man in a loose navy hoodie and khaki pants",
-    "story_idea": "Twilight garden bench side-by-side -> dusk stone path -> misty coastal overlook (back-view) -> shared umbrella on rain-lit road -> rainy cafe tea"
+    "recommended_recipe": "lofi_10_emotional_guitar",
+    "character_sheet": "cozy young couple in their early 20s: a young woman with a messy brown ponytail wearing an oversized cream knit sweater and dark jeans, and a young man with messy black hair wearing a loose navy hoodie and khaki pants",
+    "story_idea": "Sitting side-by-side on a quiet lantern-lit garden bench at deep twilight surrounded by lush trees, walking together down a peaceful lamp-lit dusk path, standing from behind leaning shoulder-to-shoulder at a wide misty coastal overlook watching twilight waves, gentle rain beginning as they walk side-by-side under a shared clear umbrella along a rain-slicked coastal road, warming up with steaming mugs beside a cozy rain-streaked cafe window, and sitting on a patterned rug beside a glowing stone fireplace in a wooden cabin"
   },
   "couple_02_rainy_cafe_evening": {
-    "title": "Rainy Cafe Evening",
+    "title": "Couple: Rainy Jazz Cafe & City Walk",
     "cast_type": "couple",
-    "character_sheet": "cozy young couple: a young woman in an oversized burgundy hoodie and dark skirt, and a young man in an oversized olive sweater and dark pants",
-    "story_idea": "Arriving under shared umbrella -> warm jazz cafe booth -> sharing headphones by rainy window -> wet street walk -> fairy-lit balcony at night"
+    "recommended_recipe": "lofi_04_jazz_hop",
+    "character_sheet": "cozy young couple in their early 20s: a young woman with wavy dark hair wearing an oversized camel cardigan and scarf, and a young man with glasses wearing a dark forest-green sweatshirt and jeans",
+    "story_idea": "Arriving together under a shared umbrella outside a warmly glowing corner jazz cafe at dusk, sitting side-by-side in a wide wood-paneled window booth with steaming lattes and soft pendant lamps, watching rain streak the tall cafe glass, strolling slowly past glowing vintage shopfronts on a wet street, pausing together under a cozy bookstore awning as drizzle falls, and relaxing side-by-side on a plant-filled fairy-lit apartment balcony at night"
   },
   "couple_03_rooftop_stargazing": {
-    "title": "Rooftop Stargazing",
+    "title": "Couple: Fairy-Lit Rooftop Stargazing",
     "cast_type": "couple",
-    "character_sheet": "cozy young couple: a young woman in an oversized lavender sweatshirt and dark sweatpants, and a young man in a loose charcoal hoodie and dark jeans",
-    "story_idea": "Rooftop floor cushions and fairy lights -> city skyline lighting up -> portable vinyl player -> starry railing (back-view) -> warm window nook"
+    "recommended_recipe": "lofi_05_lofi_house",
+    "character_sheet": "cozy young couple in their early 20s: a young woman with short bob hair wearing an oversized lavender hoodie and dark pants, and a young man with wavy brown hair wearing a loose charcoal knit sweater and jeans",
+    "story_idea": "Sitting side-by-side on cozy floor cushions on a wide plant-filled apartment rooftop at twilight as warm fairy lights glow, sipping warm cocoa while the distant city skyline lights up in deep indigo dusk, listening to a portable vinyl player surrounded by glowing lanterns, standing from behind leaning shoulder-to-shoulder at the rooftop railing under a starry night sky, watching drifting clouds pass the glowing moon, and relaxing together on a rug inside a warm attic window nook"
   },
   "couple_04_monsoon_balcony_chai": {
-    "title": "Monsoon Balcony Chai",
+    "title": "Couple: Monsoon Balcony & Warm Chai",
     "cast_type": "couple",
-    "character_sheet": "cozy young couple: a young woman in an oversized rust-orange knit sweater and dark pants, and a young man in a loose forest-green hoodie and dark joggers",
-    "story_idea": "Watching monsoon clouds at dusk -> making ginger chai -> blanketed balcony chairs -> wet leaves and town lights -> midnight shuttered window"
+    "recommended_recipe": "lofi_08_monsoon_piano",
+    "character_sheet": "cozy young Indian couple in their early 20s: a young woman with loose dark hair wearing an oversized terracotta sweater and dark pants, and a young man wearing a soft slate-blue hoodie and relaxed trousers",
+    "story_idea": "Standing from behind on a wide lush potted balcony watching dark indigo monsoon clouds roll over misty hills, brewing steaming ginger chai together in a warm amber-lit kitchen, sitting side-by-side on cushioned balcony chairs wrapped in cozy plaid blankets holding steaming mugs, watching heavy monsoon rain glisten on wet leaves and distant town lights, reading together on a cozy rug beside a glowing living room lamp, and watching quiet midnight rain through tall shuttered windows"
   },
   "couple_05_night_train_journey": {
-    "title": "Night Train Journey",
+    "title": "Couple: Rainy Night Train Journey",
     "cast_type": "couple",
-    "character_sheet": "cozy young couple: a young woman in an oversized oatmeal cardigan and dark jeans, and a young man in a loose slate-blue hoodie and dark pants",
-    "story_idea": "Twilight station platform -> glowing train window -> sharing headphones in rain -> station tea stall -> shared umbrella to hillside cottage"
+    "recommended_recipe": "lofi_03_rainy_guitar",
+    "character_sheet": "cozy young couple in their early 20s: a young woman wearing a cozy beige beanie, oversized olive parka, and jeans, and a young man wearing a dark burgundy hoodie and khaki pants",
+    "story_idea": "Waiting side-by-side on a wide lantern-lit countryside train platform at twilight, sitting next to each other by a glowing vintage train window watching dusk hills roll by, watching rain streak the dark train glass, sipping hot tea together on a misty wooden station bench, walking side-by-side under a shared umbrella down a quiet lamp-lit hillside lane, and sitting on a patterned rug beside a crackling stone fireplace inside a wooden attic cabin"
   },
   "couple_06_autumn_park_walk": {
-    "title": "Autumn Park Walk",
+    "title": "Couple: Twilight Park & Lakeside Walk",
     "cast_type": "couple",
-    "character_sheet": "cozy young couple: a young woman in an oversized mustard knit sweater and dark jeans, and a young man in a loose brown corduroy jacket over a gray hoodie",
-    "story_idea": "Dusk autumn park path -> lakeside wooden bench -> corner bakery coffee -> lantern footbridge -> warm lamp-lit window seat at night"
+    "recommended_recipe": "lofi_01_chillhop",
+    "character_sheet": "cozy young couple in their early 20s: a young woman with long dark hair wearing an oversized burnt-orange knit sweater and cream scarf, and a young man wearing a loose denim jacket over a gray hoodie and dark jeans",
+    "story_idea": "Walking side-by-side along a wide autumn park path lined with glowing streetlamps at dusk, sitting together on a wooden lakeside bench watching golden reflections shimmer on dark calm water, stopping outside a warmly lit corner bakery window with steaming coffee cups, crossing a peaceful lantern-lit footbridge under a deep starry indigo sky, strolling down a quiet tree-lined neighborhood street, and relaxing side-by-side on a rug in a warm lamp-lit living room"
   }
 }
