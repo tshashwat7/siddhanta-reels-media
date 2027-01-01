@@ -4,7 +4,7 @@
 Supports:
   - Coloring books (flat pastel + thick ink -> B&W PNG + matching color_ref JPG)
   - Kids storybooks (advanced_story / standard_story with locked character_sheet)
-  - Lofi visuals (lofi_bg_zero_humans & lofi_scene_full in 16:9, 9:16, or 1:1)
+  - Lofi visuals (lofi_story_arc, lofi_scene_full, lofi_bg_zero_humans in 16:9, 9:16, or 1:1)
   - Curated banks (animal_books_20.json + lofi_recipes_bank.json)
   - Multi-day batching (--batch-range + --plan-file) for heavy commercial-safe
     models (Leonardo Phoenix 1.0, Lucid Origin) inside 10,000 free Neurons/day.
@@ -65,6 +65,11 @@ STYLE_PRESETS: dict[str, str] = {
         "Studio Ghibli inspired painterly detail, balanced cinematic composition, single calm character in side-profile or back-view, "
         "no text, no letters, no watermark"
     ),
+    "lofi_story_arc": (
+        "Cozy anime lo-fi visual story illustration, Studio Ghibli inspired painterly art, warm atmospheric lighting, "
+        "consistent character outfit and hair across scenes, natural side-profile or back-view cinematic framing, "
+        "no text, no letters, no watermark, no border"
+    ),
 }
 
 NEGATIVE_PRESETS: dict[str, str] = {
@@ -88,6 +93,10 @@ NEGATIVE_PRESETS: dict[str, str] = {
     "lofi_scene_full": (
         "extra fingers, deformed hands, distorted face, multiple people, crowd, "
         "text, letters, watermark, logo, signature, blurry, low quality, 3D CGI"
+    ),
+    "lofi_story_arc": (
+        "extra fingers, deformed hands, tangled arms, fused bodies, distorted face, outfit change, "
+        "crowd, extra people, text, letters, watermark, logo, signature, blurry, low quality, 3D CGI"
     ),
 }
 
@@ -126,17 +135,15 @@ def load_bank_entry(bank_id: str, banks_dir: Path) -> dict[str, Any]:
 
 
 def parse_trim_and_count(raw: str, is_lofi: bool) -> tuple[str, int]:
-    """Parse '8.5x8.5 | 24', '16x9_1080p | 12', '9x16_shorts | 4', or '1x1_cover | 4'."""
+    """Parse '8.5x8.5 | 24', '16x9_1080p | 8', '9x16_shorts | 6', or '1x1_cover | 4'."""
     parts = [p.strip() for p in raw.split("|") if p.strip()]
     trim = "16x9_1080p" if is_lofi else "8.5x8.5"
-    count = 12 if is_lofi else 24
+    count = 8 if is_lofi else 24
     for p in parts:
         if p in TRIM_SPECS:
             trim = p
         elif p.isdigit():
             count = int(p)
-    # If user picked a Lofi mode but left the default KDP trim '8.5x8.5', switch to 16x9_1080p
-    # while still honoring explicit Lofi trims (16x9_1080p, 9x16_shorts, 1x1_cover).
     if is_lofi and not TRIM_SPECS[trim]["is_lofi"]:
         trim = "16x9_1080p"
     return trim, max(1, min(40, count))
@@ -205,6 +212,19 @@ def call_llm_plan(
             "2. STRICTLY ZERO HUMANS, people, or animals in any visual_prompt—even if a subject mentions a desk or cafe, depict the cozy empty environment only.\n"
             "3. Include rich lighting cues (warm desk lamp glow, rain drops on glass, moonlight, soft clouds, steam, warm sunset) and leave calm foreground space."
         )
+    elif mode == "lofi_story_arc":
+        sys_prompt = (
+            "You are a Studio Ghibli inspired Lo-Fi visual storyteller and art director. Return ONLY valid JSON:\n"
+            '{"title": "...", "subtitle": "Cozy Lo-Fi Visual Story Arc", '
+            '"character_sheet": {"lead": "exact hair, clothing colors, and accessories"}, '
+            '"pages": [{"page": 1, "text": "short 3-5 word scene beat label", "visual_prompt": "..."}]}\n'
+            "STRICT RULES FOR VISUAL CONTINUITY:\n"
+            "1. Define a crystal-clear character_sheet (1 solo character OR 1 couple matching the user's story idea) with exact hair style, exact clothing colors/garments, and accessories.\n"
+            "2. REPEAT the exact character_sheet outfit and hair description VERBATIM in the FIRST 20 words of EVERY scene's visual_prompt so the character(s) stay in the exact same clothes across all scenes.\n"
+            "3. Build a smooth chronological progression from scene 1 to the final scene (e.g., late afternoon -> twilight -> evening -> rainy/starry night) telling a gentle slice-of-life visual story.\n"
+            "4. Use natural side-profile, 3/4 view, or back-view framing (e.g., looking out at city skyline, walking under a shared umbrella, leaning shoulder-to-shoulder from behind at the coast, sitting side-by-side on a bench) — NEVER tight front-facing embraces or tangled hands.\n"
+            "5. Zero text, zero speech bubbles, and no extra background crowds."
+        )
     else:  # lofi_scene_full
         sys_prompt = (
             "You are a Studio Ghibli inspired Lo-Fi anime art director. Return ONLY valid JSON:\n"
@@ -219,17 +239,17 @@ def call_llm_plan(
     if subjects:
         numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(subjects, 1))
         user_prompt = (
-            f"Mode: {mode}\nTheme / Title Hint: {topic}\nTarget Age: {age_group}\n"
+            f"Mode: {mode}\nTheme / Story Context: {topic}\nTarget Age: {age_group}\n"
             f"Generate EXACTLY {len(subjects)} items matching this exact ordered list 1-to-1. "
             f"Do NOT skip, merge, reorder, or substitute any item:\n{numbered}"
         )
     else:
         user_prompt = (
-            f"Mode: {mode}\nTheme / Topic: {topic}\nTarget Age: {age_group}\n"
-            f"Generate EXACTLY {total_items} distinct, non-repeating items numbered 1 to {total_items}."
+            f"Mode: {mode}\nTheme / Story Arc Idea: {topic}\nTarget Age: {age_group}\n"
+            f"Generate EXACTLY {total_items} distinct, sequential items numbered 1 to {total_items}."
         )
 
-    max_tokens = min(4096, max(2000, total_items * 95))
+    max_tokens = min(4096, max(2000, total_items * 110))
     payload = {
         "messages": [
             {"role": "system", "content": sys_prompt},
@@ -456,7 +476,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Unified $0 Image Asset Factory (Coloring / Story / Lofi)")
     parser.add_argument(
         "--mode",
-        choices=["coloring_book", "advanced_story", "standard_story", "lofi_bg_zero_humans", "lofi_scene_full"],
+        choices=[
+            "coloring_book",
+            "advanced_story",
+            "standard_story",
+            "lofi_story_arc",
+            "lofi_scene_full",
+            "lofi_bg_zero_humans",
+        ],
         default="coloring_book",
     )
     parser.add_argument("--topic", type=str, default="")
@@ -485,7 +512,6 @@ def main() -> None:
     bank_entry: dict[str, Any] | None = None
     if args.bank_id and args.bank_id != "none":
         bank_entry = load_bank_entry(args.bank_id, args.banks_dir)
-        # Safety guardrail: if user picked a lofi_* bank but left mode on coloring_book, auto-switch to recommended_mode
         if args.bank_id.startswith("lofi_") and not mode.startswith("lofi_"):
             rec = bank_entry.get("recommended_mode", "lofi_scene_full")
             print(f"[Bank] Lofi preset '{args.bank_id}' selected -> auto-switching mode from '{mode}' to '{rec}'.", flush=True)
@@ -504,7 +530,6 @@ def main() -> None:
     plan: dict[str, Any]
     if args.plan_file and args.plan_file.is_file():
         plan = json.loads(args.plan_file.read_text(encoding="utf-8"))
-        # Lock mode/trim from Day-1 plan if present
         meta_in = plan.get("_meta", {})
         if meta_in.get("mode"):
             mode = meta_in["mode"]
@@ -521,11 +546,18 @@ def main() -> None:
         subjects = [s.strip() for s in args.subjects.split(",") if s.strip()] if args.subjects else []
 
         if bank_entry is not None:
-            topic = topic or bank_entry["topic"]
-            age_group = bank_entry.get("age_group", age_group)
-            if not subjects:
-                subjects = list(bank_entry["subjects"])
-            print(f"[Bank] Loaded '{args.bank_id}' ({len(subjects)} curated items): {bank_entry['title']}", flush=True)
+            if mode == "lofi_story_arc":
+                # Combine recipe mood + user's story idea; let Stage 0 write a cohesive chronological arc
+                # (unless user explicitly passed comma-separated custom_subjects beats)
+                recipe_mood = f"{bank_entry['title']} — {bank_entry['topic']}"
+                topic = f"{topic} (Musical mood: {recipe_mood})" if topic else f"Cohesive visual story arc for: {recipe_mood}"
+                print(f"[Bank] Story Arc mode using recipe mood '{args.bank_id}': {bank_entry['title']}", flush=True)
+            else:
+                topic = topic or bank_entry["topic"]
+                age_group = bank_entry.get("age_group", age_group)
+                if not subjects:
+                    subjects = list(bank_entry["subjects"])
+                print(f"[Bank] Loaded '{args.bank_id}' ({len(subjects)} curated items): {bank_entry['title']}", flush=True)
 
         if not topic and not subjects:
             raise ValueError("Provide --topic, --bank-id, --subjects, or --plan-file.")
@@ -554,7 +586,6 @@ def main() -> None:
     art_dir = out_dir / ("backgrounds" if is_lofi else "artwork")
     art_dir.mkdir(parents=True, exist_ok=True)
 
-    # Save plan.json + KDP/Lofi metadata files on every run
     (out_dir / "plan.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
 
     style_suffix = STYLE_PRESETS[mode]
