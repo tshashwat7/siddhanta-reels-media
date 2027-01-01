@@ -62,6 +62,16 @@ on:
         options:
           - "@cf/black-forest-labs/flux-1-schnell"
           - "@cf/black-forest-labs/flux-2-klein-4b"
+      subjects:
+        description: "Optional comma-separated exact list of animals/objects to draw (leaves zero room for duplicates)"
+        required: false
+        default: ""
+        type: string
+      skip_covers:
+        description: "Skip generating covers (check this when re-rolling just 1-3 specific pages)"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   generate_book_bundle:
@@ -87,14 +97,22 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
         run: |
-          python -u kdp_book_studio/kdp_asset_generator.py \
+          EXTRA_ARGS=""
+          if [ -n "${{ inputs.subjects }}" ]; then
+            EXTRA_ARGS="--subjects \"${{ inputs.subjects }}\""
+          fi
+          if [ "${{ inputs.skip_covers }}" = "true" ]; then
+            EXTRA_ARGS="${EXTRA_ARGS} --skip-covers"
+          fi
+          eval python -u kdp_book_studio/kdp_asset_generator.py \
             --book-type "${{ inputs.book_type }}" \
             --topic "${{ inputs.topic }}" \
             --author "${{ inputs.author }}" \
             --trim-size "${{ inputs.trim_size }}" \
             --pages "${{ inputs.pages }}" \
             --age-group "${{ inputs.age_group }}" \
-            --out-dir "out_book"
+            --out-dir "out_book" \
+            ${EXTRA_ARGS}
 
       - name: Upload Ready-to-Build Book Bundle ZIP
         uses: actions/upload-artifact@v4
