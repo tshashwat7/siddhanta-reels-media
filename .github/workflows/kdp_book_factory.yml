@@ -13,10 +13,37 @@ on:
           - standard_story
           - coloring_book
       topic:
-        description: "Story idea or coloring theme"
-        required: true
-        default: "A little sunflower who stays awake to watch the stars"
+        description: "Story idea or coloring theme (leave blank if using bank_id)"
+        required: false
+        default: ""
         type: string
+      bank_id:
+        description: "Pick a pre-vetted 35-page animal book (or 'none' to use custom topic/subjects)"
+        required: true
+        default: "01_baby_farm"
+        type: choice
+        options:
+          - none
+          - 01_baby_farm
+          - 02_jungle_rainforest
+          - 03_ocean_sea
+          - 04_friendly_dinos
+          - 05_woodland_forest
+          - 06_african_safari
+          - 07_arctic_polar
+          - 08_bugs_butterflies
+          - 09_playful_puppies
+          - 10_cozy_kittens
+          - 11_ponds_wetlands
+          - 12_desert_outback
+          - 13_house_pets
+          - 14_cute_birds
+          - 15_sleepy_nocturnal
+          - 16_indian_wildlife
+          - 17_magical_animals
+          - 18_animals_vehicles
+          - 19_animals_space
+          - 20_animals_seasons
       author:
         description: "Author name for book_config.yaml"
         required: true
@@ -104,16 +131,22 @@ jobs:
           AGE_GROUP: ${{ inputs.age_group }}
           SUBJECTS: ${{ inputs.subjects }}
           SKIP_COVERS: ${{ inputs.skip_covers }}
+          BANK_ID: ${{ inputs.bank_id }}
         run: |
           ARGS=(
             --book-type "$BOOK_TYPE"
-            --topic "$TOPIC"
             --author "$AUTHOR"
             --trim-size "$TRIM_SIZE"
             --pages "$PAGES"
             --age-group "$AGE_GROUP"
             --out-dir "out_book"
           )
+          if [ -n "$TOPIC" ]; then
+            ARGS+=(--topic "$TOPIC")
+          fi
+          if [ -n "$BANK_ID" ] && [ "$BANK_ID" != "none" ]; then
+            ARGS+=(--bank-id "$BANK_ID")
+          fi
           if [ -n "$SUBJECTS" ]; then
             ARGS+=(--subjects "$SUBJECTS")
           fi
