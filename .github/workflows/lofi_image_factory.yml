@@ -1,21 +1,45 @@
-name: Unified Image Asset Factory (Coloring, Story & Lofi)
+name: Lofi Image Factory (Manual)
 
 on:
   workflow_dispatch:
     inputs:
-      mode:
-        description: "Asset type (coloring, storybook, or Ghibli/anime lofi visuals)"
+      lofi_recipe:
+        description: "Curated Lofi Recipe pack (12 scenes each, or 'none' for custom mood)"
         required: true
-        default: "coloring_book"
+        default: "lofi_01_chillhop"
         type: choice
         options:
-          - coloring_book
-          - advanced_story
-          - standard_story
+          - lofi_01_chillhop
+          - lofi_02_dusty_boombap
+          - lofi_03_rainy_guitar
+          - lofi_04_jazz_hop
+          - lofi_05_lofi_house
+          - lofi_06_synth_chill
+          - lofi_07_ambient_sleep
+          - lofi_08_monsoon_piano
+          - lofi_09_midnight_highway
+          - lofi_10_emotional_guitar
+          - lofi_11_bansuri_sleep
+          - none
+      style:
+        description: "Visual style (full Ghibli character scene OR empty background plate for sprite overlay)"
+        required: true
+        default: "lofi_scene_full"
+        type: choice
+        options:
           - lofi_scene_full
           - lofi_bg_zero_humans
+      aspect_ratio:
+        description: "Output dimensions (16:9 YouTube mix, 9:16 Shorts/Reels, or 1:1 album cover)"
+        required: true
+        default: "16x9_1080p"
+        type: choice
+        options:
+          - 16x9_1080p
+          - 9x16_shorts
+          - 1x1_cover
       image_model:
-        description: "Model (phoenix=4/day best anatomy, lucid=3/day, schnell=35/day)"
+        description: "Cloudflare model (phoenix=4/day best detail, lucid=3/day, schnell=all 12 in 1 run)"
         required: true
         default: "@cf/leonardo/phoenix-1.0"
         type: choice
@@ -33,85 +57,32 @@ on:
           - account_1
           - account_2
       plan_run_id:
-        description: "Day 2+ ONLY: Paste Day 1 Run ID to reuse plan.json (0 LLM Neurons, locks story/seed)"
+        description: "Day 2+ ONLY: Paste Day 1 Run ID to reuse plan.json (0 LLM Neurons, locks seed)"
         required: false
         default: ""
         type: string
       batch_range:
-        description: "Items to render today: '1-4', '5-8', 'all', or '0' (plan-only)"
+        description: "Scenes to render today: '1-4', '5-8', '9-12', or 'all'"
         required: true
         default: "1-4"
         type: string
-      bank_id:
-        description: "Curated Bank preset (20 Animal Books + 11 Lofi Recipes, or 'none' for custom)"
-        required: true
-        default: "01_baby_farm"
-        type: choice
-        options:
-          - none
-          - 01_baby_farm
-          - 02_jungle_rainforest
-          - 03_ocean_sea
-          - 04_friendly_dinos
-          - 05_woodland_forest
-          - 06_african_safari
-          - 07_arctic_polar
-          - 08_bugs_butterflies
-          - 09_playful_puppies
-          - 10_cozy_kittens
-          - 11_ponds_wetlands
-          - 12_desert_outback
-          - 13_house_pets
-          - 14_cute_birds
-          - 15_sleepy_nocturnal
-          - 16_indian_wildlife
-          - 17_magical_animals
-          - 18_animals_vehicles
-          - 19_animals_space
-          - 20_animals_seasons
-          - lofi_01_chillhop
-          - lofi_02_dusty_boombap
-          - lofi_03_rainy_guitar
-          - lofi_04_jazz_hop
-          - lofi_05_lofi_house
-          - lofi_06_synth_chill
-          - lofi_07_ambient_sleep
-          - lofi_08_monsoon_piano
-          - lofi_09_midnight_highway
-          - lofi_10_emotional_guitar
-          - lofi_11_bansuri_sleep
-      topic:
-        description: "Story idea, Lofi mood, or custom coloring theme (blank if using bank_id or plan_run_id)"
+      custom_topic:
+        description: "Custom Lofi mood (only needed when lofi_recipe is 'none')"
         required: false
         default: ""
         type: string
-      subjects:
-        description: "Optional comma-separated exact list (overrides bank/LLM — ideal for 1-2 re-rolls)"
+      custom_subjects:
+        description: "Optional comma-separated custom scenes (or 1-2 scene re-rolls)"
         required: false
         default: ""
         type: string
-      trim_and_count:
-        description: "TRIM | TOTAL (Books: '8.5x8.5 | 35', '8.5x11 | 24' | Lofi: '16x9_1080p | 12', '9x16_shorts | 4', '1x1_cover | 4')"
-        required: true
-        default: "8.5x8.5 | 35"
-        type: string
-      run_options:
-        description: "Covers & Vision Audit toggle (use covers_only on your final cover day)"
-        required: true
-        default: "interior_only"
-        type: choice
-        options:
-          - interior_only
-          - interior_plus_audit
-          - covers_and_interior
-          - covers_only
 
 permissions:
   contents: read
   actions: read
 
 jobs:
-  generate_assets:
+  generate_lofi_images:
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
@@ -149,25 +120,24 @@ jobs:
           cp "$PLAN_PATH" /tmp/plan.json
           echo "Restored plan.json from run $PLAN_RUN_ID"
 
-      - name: Run Unified Image Asset Factory ($0 Cloudflare)
+      - name: Run Lofi Image Factory ($0 Cloudflare)
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
-          MODE: ${{ inputs.mode }}
-          TOPIC: ${{ inputs.topic }}
-          SUBJECTS: ${{ inputs.subjects }}
-          BANK_ID: ${{ inputs.bank_id }}
-          TRIM_AND_COUNT: ${{ inputs.trim_and_count }}
+          MODE: ${{ inputs.style }}
+          BANK_ID: ${{ inputs.lofi_recipe }}
+          ASPECT_RATIO: ${{ inputs.aspect_ratio }}
           BATCH_RANGE: ${{ inputs.batch_range }}
-          RUN_OPTIONS: ${{ inputs.run_options }}
+          TOPIC: ${{ inputs.custom_topic }}
+          SUBJECTS: ${{ inputs.custom_subjects }}
         run: |
           ARGS=(
             --mode "$MODE"
-            --trim-and-count "$TRIM_AND_COUNT"
+            --trim-and-count "${ASPECT_RATIO} | 12"
             --batch-range "$BATCH_RANGE"
-            --run-options "$RUN_OPTIONS"
-            --out-dir "out_assets"
+            --run-options "interior_only"
+            --out-dir "out_lofi"
           )
           if [ -f /tmp/plan.json ]; then
             ARGS+=(--plan-file /tmp/plan.json)
@@ -183,9 +153,9 @@ jobs:
           fi
           python -u kdp_book_studio/unified_image_factory.py "${ARGS[@]}"
 
-      - name: Upload Asset Batch ZIP
+      - name: Upload Lofi Image Batch ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: assets-${{ inputs.mode }}-${{ inputs.bank_id }}-${{ inputs.batch_range }}-run${{ github.run_number }}
-          path: out_assets/**
+          name: lofi-${{ inputs.lofi_recipe }}-${{ inputs.aspect_ratio }}-${{ inputs.batch_range }}-run${{ github.run_number }}
+          path: out_lofi/**
           retention-days: 30
