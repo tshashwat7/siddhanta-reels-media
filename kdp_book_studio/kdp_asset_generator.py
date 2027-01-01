@@ -58,7 +58,13 @@ def _cf_creds() -> tuple[str, str]:
     return acc, tok
 
 
-def call_llm_plan(book_type: str, topic: str, age_group: str, num_pages: int) -> dict[str, Any]:
+def call_llm_plan(
+    book_type: str,
+    topic: str,
+    age_group: str,
+    num_pages: int,
+    subjects: list[str] | None = None,
+) -> dict[str, Any]:
     acc, tok = _cf_creds()
     model = os.getenv("CLOUDFLARE_LLM_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
     url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}"
@@ -94,12 +100,22 @@ def call_llm_plan(book_type: str, topic: str, age_group: str, num_pages: int) ->
             "3. Never repeat the same subject across pages. Put the subject in the first 10 words of 'visual_prompt'."
         )
 
-    user_prompt = (
-        f"Book Type: {book_type}\n"
-        f"Topic / Theme: {topic}\n"
-        f"Target Age Group: {age_group}\n"
-        f"Generate exactly {num_pages} interior pages (numbered 1 to {num_pages}) plus cover prompts."
-    )
+    if subjects:
+        numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(subjects, 1))
+        user_prompt = (
+            f"Book Type: {book_type}\n"
+            f"Theme / Title Hint: {topic}\n"
+            f"Target Age Group: {age_group}\n"
+            f"Generate cover prompts and EXACTLY {len(subjects)} interior pages matching this exact ordered list 1-to-1.\n"
+            f"Do NOT skip, merge, reorder, or substitute any item:\n{numbered}"
+        )
+    else:
+        user_prompt = (
+            f"Book Type: {book_type}\n"
+            f"Topic / Theme: {topic}\n"
+            f"Target Age Group: {age_group}\n"
+            f"Generate exactly {num_pages} interior pages (numbered 1 to {num_pages}) plus cover prompts."
+        )
     payload = {
         "messages": [
             {"role": "system", "content": sys_prompt},
@@ -267,16 +283,28 @@ def main() -> None:
     parser.add_argument("--trim-size", choices=tuple(TRIM_SPECS.keys()), default="8.5x8.5")
     parser.add_argument("--binding", choices=("paperback", "hardcover"), default="paperback")
     parser.add_argument("--paper-type", choices=("white", "cream", "premium_color", "standard_color", "standard_bw"), default="")
+    parser.add_argument(
+        "--subjects",
+        type=str,
+        default="",
+        help="Optional comma-separated exact list of subjects/pages (overrides --pages count)",
+    )
+    parser.add_argument(
+        "--skip-covers",
+        action="store_true",
+        help="Skip generating cover_art.jpg and cover_back.jpg (useful for 1-3 page re-rolls)",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("out_book"))
     args = parser.parse_args()
 
-    num_pages = max(4, min(36, args.pages))
+    subjects = [s.strip() for s in args.subjects.split(",") if s.strip()] if args.subjects else []
+    num_pages = len(subjects) if subjects else max(4, min(36, args.pages))
     is_coloring = args.book_type == "coloring_book"
     paper_type = args.paper_type or ("standard_bw" if is_coloring else "premium_color")
     gen_size, export_size = TRIM_SPECS[args.trim_size]
 
     print(f"[Stage 0] Planning {args.book_type} ({args.trim_size}, {num_pages} pages): '{args.topic}'...", flush=True)
-    plan = call_llm_plan(args.book_type, args.topic, args.age_group, num_pages)
+    plan = call_llm_plan(args.book_type, args.topic, args.age_group, num_pages, subjects=subjects)
 
     out_dir = args.out_dir.resolve()
     art_dir = out_dir / "artwork"
@@ -294,15 +322,16 @@ def main() -> None:
     page_style = COLORING_STYLE if is_coloring else STORY_STYLE
 
     # 2. Generate Front & Back Covers (always full-color 300 DPI JPG)
-    print("[Cover 1/2] Generating artwork/cover_art.jpg...", flush=True)
-    raw_front = generate_image(front_prompt, *gen_size)
-    print("   OK ->", save_print_ready(raw_front, art_dir / "cover_art.jpg", export_size, clean_line_art=False), flush=True)
-    time.sleep(1.5)
+    if not args.skip_covers:
+        print("[Cover 1/2] Generating artwork/cover_art.jpg...", flush=True)
+        raw_front = generate_image(front_prompt, *gen_size)
+        print("   OK ->", save_print_ready(raw_front, art_dir / "cover_art.jpg", export_size, clean_line_art=False), flush=True)
+        time.sleep(1.5)
 
-    print("[Cover 2/2] Generating artwork/cover_back.jpg...", flush=True)
-    raw_back = generate_image(back_prompt, *gen_size)
-    print("   OK ->", save_print_ready(raw_back, art_dir / "cover_back.jpg", export_size, clean_line_art=False), flush=True)
-    time.sleep(1.5)
+        print("[Cover 2/2] Generating artwork/cover_back.jpg...", flush=True)
+        raw_back = generate_image(back_prompt, *gen_size)
+        print("   OK ->", save_print_ready(raw_back, art_dir / "cover_back.jpg", export_size, clean_line_art=False), flush=True)
+        time.sleep(1.5)
 
     # 3. Generate Interior Pages (page1.jpg..pageN.jpg, or lossless page1.png for coloring_book)
     ext = "png" if is_coloring else "jpg"
