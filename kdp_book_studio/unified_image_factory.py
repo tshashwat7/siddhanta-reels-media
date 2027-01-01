@@ -66,9 +66,10 @@ STYLE_PRESETS: dict[str, str] = {
         "no text, no letters, no watermark"
     ),
     "lofi_story_arc": (
-        "Cozy anime lo-fi visual story illustration, Studio Ghibli inspired painterly art, warm atmospheric lighting, "
-        "consistent character outfit and hair across scenes, natural side-profile or back-view cinematic framing, "
-        "no text, no letters, no watermark, no border"
+        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot where cozy detailed surroundings fill most of the frame, "
+        "warm glowing amber desk lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
+        "lush potted plants, stacked books, cozy clutter, soft pastel shadows, gentle nostalgic lo-fi color grading, "
+        "character shown smaller in relaxed side-profile or back-view, no text, no letters, no watermark, no border"
     ),
 }
 
@@ -214,16 +215,17 @@ def call_llm_plan(
         )
     elif mode == "lofi_story_arc":
         sys_prompt = (
-            "You are a Studio Ghibli inspired Lo-Fi visual storyteller and art director. Return ONLY valid JSON:\n"
+            "You are a Lofi Girl and Chillhop YouTube visual director. Return ONLY valid JSON:\n"
             '{"title": "...", "subtitle": "Cozy Lo-Fi Visual Story Arc", '
-            '"character_sheet": {"lead": "exact hair, clothing colors, and accessories"}, '
+            '"character_sheet": {"lead": "explicit gender/age + cozy outfit (oversized hoodie/sweater, headphones, messy bun/hair)"}, '
             '"pages": [{"page": 1, "text": "short 3-5 word scene beat label", "visual_prompt": "..."}]}\n'
-            "STRICT RULES FOR VISUAL CONTINUITY:\n"
-            "1. Define a crystal-clear character_sheet (1 solo character OR 1 couple matching the user's story idea) with exact hair style, exact clothing colors/garments, and accessories.\n"
-            "2. REPEAT the exact character_sheet outfit and hair description VERBATIM in the FIRST 20 words of EVERY scene's visual_prompt so the character(s) stay in the exact same clothes across all scenes.\n"
-            "3. Build a smooth chronological progression from scene 1 to the final scene (e.g., late afternoon -> twilight -> evening -> rainy/starry night) telling a gentle slice-of-life visual story.\n"
-            "4. Use natural side-profile, 3/4 view, or back-view framing (e.g., looking out at city skyline, walking under a shared umbrella, leaning shoulder-to-shoulder from behind at the coast, sitting side-by-side on a bench) — NEVER tight front-facing embraces or tangled hands.\n"
-            "5. Zero text, zero speech bubbles, and no extra background crowds."
+            "STRICT RULES FOR LOFI GIRL / CHILLHOP VIBE:\n"
+            "1. character_sheet MUST start with explicit gender (e.g., 'young woman in her early 20s wearing an oversized sage-green hoodie, headphones around her neck, messy brown bun'). "
+            "STRICTLY FORBID formal/office clothes (no button-down shirts, no belts, no watches).\n"
+            "2. REPEAT the exact character_sheet description VERBATIM in the FIRST 20 words of EVERY visual_prompt.\n"
+            "3. EVERY visual_prompt MUST specify a 'wide environmental shot' so the cozy room/balcony/cafe (potted plants, warm lamp glow, books, window view) fills 70% of the frame.\n"
+            "4. EVERY visual_prompt MUST explicitly state the time-of-day and moody lighting (e.g., 'deep twilight blue sky outside, warm amber lamp glow indoors' or 'rainy midnight city lights')—NEVER jump to bright daytime.\n"
+            "5. Use relaxed side-profile or back-view poses only. Zero text, zero crowds."
         )
     else:  # lofi_scene_full
         sys_prompt = (
