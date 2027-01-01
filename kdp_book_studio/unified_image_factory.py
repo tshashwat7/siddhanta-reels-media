@@ -5,7 +5,7 @@ Supports:
   - Coloring books (flat pastel + thick ink -> B&W PNG + matching color_ref JPG)
   - Kids storybooks (advanced_story / standard_story with locked character_sheet)
   - Lofi visuals (lofi_story_arc, lofi_scene_full, lofi_bg_zero_humans in 16:9, 9:16, or 1:1)
-  - Curated banks (animal_books_20.json + lofi_recipes_bank.json)
+  - Curated banks (animal_books_20.json, lofi_recipes_bank.json, lofi_story_arcs.json)
   - Multi-day batching (--batch-range + --plan-file) for heavy commercial-safe
     models (Leonardo Phoenix 1.0, Lucid Origin) inside 10,000 free Neurons/day.
 """
@@ -56,20 +56,22 @@ STYLE_PRESETS: dict[str, str] = {
         "friendly proportions, warm inviting colors, no text, no letters, no watermark"
     ),
     "lofi_bg_zero_humans": (
-        "Cozy anime lo-fi aesthetic environment illustration, rich atmospheric lighting, Studio Ghibli inspired painterly background, "
-        "balanced cinematic composition, clean uncluttered foreground space for desk character overlay, "
+        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot, "
+        "warm glowing amber desk lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
+        "lush potted plants, cozy detailed room or scenery, soft pastel shadows, "
         "STRICTLY ZERO HUMANS, no people, no characters, no text, no watermark"
     ),
     "lofi_scene_full": (
-        "Cozy anime lo-fi hip hop aesthetic illustration, warm ambient lamp light, peaceful study or window scene, "
-        "Studio Ghibli inspired painterly detail, balanced cinematic composition, single calm character in side-profile or back-view, "
-        "no text, no letters, no watermark"
+        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot where cozy detailed surroundings fill 70% of the frame, "
+        "warm glowing amber lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
+        "lush potted plants, stacked books, cozy clutter, soft pastel shadows, "
+        "relaxed character shown smaller in side-profile or back-view, no text, no letters, no watermark"
     ),
     "lofi_story_arc": (
-        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot where cozy detailed surroundings fill most of the frame, "
-        "warm glowing amber desk lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
+        "Lofi Girl and Chillhop YouTube aesthetic 2D illustration, wide environmental shot where cozy detailed surroundings fill 70% of the frame, "
+        "warm glowing amber lamp and soft fairy lights contrasting with deep indigo twilight or rainy night sky, "
         "lush potted plants, stacked books, cozy clutter, soft pastel shadows, gentle nostalgic lo-fi color grading, "
-        "character shown smaller in relaxed side-profile or back-view, no text, no letters, no watermark, no border"
+        "subject shown smaller in relaxed side-profile or back-view, no text, no letters, no watermark, no border"
     ),
 }
 
@@ -89,14 +91,16 @@ NEGATIVE_PRESETS: dict[str, str] = {
     ),
     "lofi_bg_zero_humans": (
         "people, human, girl, boy, person, face, hands, silhouette of person, crowd, "
-        "text, letters, watermark, logo, signature, blurry, harsh neon, photorealistic 3D"
+        "bright midday sun, harsh daylight, text, letters, watermark, logo, signature, blurry, photorealistic 3D"
     ),
     "lofi_scene_full": (
-        "extra fingers, deformed hands, distorted face, multiple people, crowd, "
+        "close-up portrait, office suit, button-down shirt, corporate clothes, bright midday sun, "
+        "extra fingers, deformed hands, distorted face, crowd, "
         "text, letters, watermark, logo, signature, blurry, low quality, 3D CGI"
     ),
     "lofi_story_arc": (
-        "extra fingers, deformed hands, tangled arms, fused bodies, distorted face, outfit change, "
+        "close-up portrait, office suit, button-down shirt, corporate clothes, leather belt, bright midday sun, harsh daylight, "
+        "extra fingers, deformed hands, tangled arms, fused bodies, distorted face, gender swap, outfit change, "
         "crowd, extra people, text, letters, watermark, logo, signature, blurry, low quality, 3D CGI"
     ),
 }
@@ -120,7 +124,7 @@ def slugify(text: str) -> str:
 
 
 def load_bank_entry(bank_id: str, banks_dir: Path) -> dict[str, Any]:
-    """Search both animal_books_20.json and lofi_recipes_bank.json for bank_id."""
+    """Search animal_books_20.json and lofi_recipes_bank.json for bank_id."""
     candidates = [
         banks_dir / "animal_books_20.json",
         banks_dir / "lofi_recipes_bank.json",
@@ -133,6 +137,17 @@ def load_bank_entry(bank_id: str, banks_dir: Path) -> dict[str, Any]:
                 return data[bank_id]
             available.extend(data.keys())
     raise ValueError(f"Unknown --bank-id '{bank_id}'. Checked {banks_dir}; found {len(available)} presets.")
+
+
+def load_story_preset(preset_id: str, banks_dir: Path) -> dict[str, Any]:
+    """Load a baked-in solo or couple Lofi story arc from lofi_story_arcs.json."""
+    path = banks_dir / "lofi_story_arcs.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"Lofi story arc bank not found: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if preset_id not in data:
+        raise ValueError(f"Unknown --story-preset '{preset_id}'. Available: {list(data.keys())}")
+    return data[preset_id]
 
 
 def parse_trim_and_count(raw: str, is_lofi: bool) -> tuple[str, int]:
@@ -173,6 +188,7 @@ def call_llm_plan(
     age_group: str,
     total_items: int,
     subjects: list[str] | None = None,
+    character_hint: str = "",
 ) -> dict[str, Any]:
     acc, tok = _cf_creds()
     model = os.getenv("CLOUDFLARE_LLM_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
@@ -205,53 +221,55 @@ def call_llm_plan(
         )
     elif mode == "lofi_bg_zero_humans":
         sys_prompt = (
-            "You are a Studio Ghibli inspired Lo-Fi anime background art director. Return ONLY valid JSON:\n"
+            "You are a Lofi Girl and Chillhop background art director. Return ONLY valid JSON:\n"
             '{"title": "...", "subtitle": "Cozy Lo-Fi Background Pack", '
             '"pages": [{"page": 1, "text": "short scene label (e.g. Rainy Monsoon Balcony)", "visual_prompt": "..."}]}\n'
             "STRICT RULES:\n"
-            "1. Design distinct, atmospheric anime environments (windows, balconies, cozy rooms, mountain cafes, starry terraces, rainy streets).\n"
-            "2. STRICTLY ZERO HUMANS, people, or animals in any visual_prompt—even if a subject mentions a desk or cafe, depict the cozy empty environment only.\n"
-            "3. Include rich lighting cues (warm desk lamp glow, rain drops on glass, moonlight, soft clouds, steam, warm sunset) and leave calm foreground space."
+            "1. Design distinct, atmospheric wide-shot anime environments (windows, balconies, cozy rooms, mountain cafes, starry terraces, rainy streets).\n"
+            "2. STRICTLY ZERO HUMANS, people, or animals in any visual_prompt—depict only the cozy empty environment.\n"
+            "3. Every visual_prompt MUST specify twilight, dusk, or rainy night moody lighting with warm amber lamp glow—NEVER bright midday sun."
         )
     elif mode == "lofi_story_arc":
         sys_prompt = (
             "You are a Lofi Girl and Chillhop YouTube visual director. Return ONLY valid JSON:\n"
             '{"title": "...", "subtitle": "Cozy Lo-Fi Visual Story Arc", '
-            '"character_sheet": {"lead": "explicit gender/age + cozy outfit (oversized hoodie/sweater, headphones, messy bun/hair)"}, '
+            '"character_sheet": {"lead": "explicit gender/age + cozy streetwear for solo person OR both people in a couple"}, '
             '"pages": [{"page": 1, "text": "short 3-5 word scene beat label", "visual_prompt": "..."}]}\n'
-            "STRICT RULES FOR LOFI GIRL / CHILLHOP VIBE:\n"
-            "1. character_sheet MUST start with explicit gender (e.g., 'young woman in her early 20s wearing an oversized sage-green hoodie, headphones around her neck, messy brown bun'). "
-            "STRICTLY FORBID formal/office clothes (no button-down shirts, no belts, no watches).\n"
-            "2. REPEAT the exact character_sheet description VERBATIM in the FIRST 20 words of EVERY visual_prompt.\n"
-            "3. EVERY visual_prompt MUST specify a 'wide environmental shot' so the cozy room/balcony/cafe (potted plants, warm lamp glow, books, window view) fills 70% of the frame.\n"
-            "4. EVERY visual_prompt MUST explicitly state the time-of-day and moody lighting (e.g., 'deep twilight blue sky outside, warm amber lamp glow indoors' or 'rainy midnight city lights')—NEVER jump to bright daytime.\n"
-            "5. Use relaxed side-profile or back-view poses only. Zero text, zero crowds."
+            "STRICT RULES FOR LOFI GIRL / CHILLHOP VIBE (SOLO OR COUPLE):\n"
+            "1. character_sheet MUST start with EXPLICIT GENDER for every person—e.g. solo ('young woman in her early 20s wearing an oversized sage-green hoodie, messy brown bun, headphones') "
+            "OR couple ('cozy young couple: a young woman in an oversized cream knit sweater and dark jeans, and a young man in a loose navy hoodie and khaki pants'). "
+            "STRICTLY FORBID formal/office clothes (no button-down shirts, no suits, no leather belts, no watches).\n"
+            "2. REPEAT the exact character_sheet description VERBATIM in the FIRST 25 words of EVERY scene's visual_prompt so the exact same person/couple stays in the exact same cozy outfit across all scenes.\n"
+            "3. EVERY visual_prompt MUST start with 'Wide environmental shot of ...' so the cozy room, balcony, park, cafe, or coast (potted plants, warm lamp glow, books, fairy lights, raindrops) fills 70% of the frame and the character(s) appear smaller inside the scene.\n"
+            "4. EVERY visual_prompt MUST explicitly state consistent evening/twilight/night lighting (e.g., 'deep indigo twilight sky, warm amber desk lamp glow' or 'rainy midnight streetlamps')—NEVER jump to bright daytime sunshine.\n"
+            "5. Use relaxed side-profile or back-view poses only. For couples, use safe poses: sitting side-by-side on a bench, walking side-by-side under a shared umbrella, or leaning shoulder-to-shoulder from behind—NEVER tight front-facing embraces or tangled hands. Zero text, zero crowds."
         )
     else:  # lofi_scene_full
         sys_prompt = (
-            "You are a Studio Ghibli inspired Lo-Fi anime art director. Return ONLY valid JSON:\n"
+            "You are a Lofi Girl and Chillhop YouTube art director. Return ONLY valid JSON:\n"
             '{"title": "...", "subtitle": "Cozy Lo-Fi Scene Pack", '
             '"pages": [{"page": 1, "text": "short mood label", "visual_prompt": "..."}]}\n'
             "STRICT RULES:\n"
-            "1. Design cohesive cozy Ghibli-style Lo-Fi scenes featuring ONE calm character in side-profile or back-view (studying, listening to vinyl, resting by a rainy window, or sipping tea).\n"
-            "2. Emphasize warm atmospheric lighting (amber desk lamp, rain streaks, twilight sky, glowing moon, steaming mug, swaying plants).\n"
-            "3. Keep hands simple/relaxed (resting on desk or holding mug) and zero text in images."
+            "1. Design cohesive wide-shot cozy Lofi scenes featuring one calm person (or cozy couple) in oversized knitwear/hoodies in side-profile or back-view.\n"
+            "2. Emphasize warm amber lamp light contrasting with deep indigo twilight or rainy night sky, potted plants, books, and steaming mugs.\n"
+            "3. Keep hands simple/relaxed and zero text in images."
         )
 
+    char_block = f"\nLocked Character Sheet to use verbatim:\n{character_hint}\n" if character_hint else ""
     if subjects:
         numbered = "\n".join(f"{i}. {s}" for i, s in enumerate(subjects, 1))
         user_prompt = (
-            f"Mode: {mode}\nTheme / Story Context: {topic}\nTarget Age: {age_group}\n"
+            f"Mode: {mode}\nTheme / Story Context: {topic}{char_block}\nTarget Age: {age_group}\n"
             f"Generate EXACTLY {len(subjects)} items matching this exact ordered list 1-to-1. "
             f"Do NOT skip, merge, reorder, or substitute any item:\n{numbered}"
         )
     else:
         user_prompt = (
-            f"Mode: {mode}\nTheme / Story Arc Idea: {topic}\nTarget Age: {age_group}\n"
+            f"Mode: {mode}\nTheme / Story Arc Idea: {topic}{char_block}\nTarget Age: {age_group}\n"
             f"Generate EXACTLY {total_items} distinct, sequential items numbered 1 to {total_items}."
         )
 
-    max_tokens = min(4096, max(2000, total_items * 110))
+    max_tokens = min(4096, max(2000, total_items * 120))
     payload = {
         "messages": [
             {"role": "system", "content": sys_prompt},
@@ -489,6 +507,7 @@ def main() -> None:
         default="coloring_book",
     )
     parser.add_argument("--topic", type=str, default="")
+    parser.add_argument("--story-preset", type=str, default="custom", help="Preset ID from lofi_story_arcs.json")
     parser.add_argument("--author", type=str, default="Little Spark Press")
     parser.add_argument("--age-group", type=str, default="4-8 years")
     parser.add_argument("--trim-and-count", type=str, default="8.5x8.5 | 24")
@@ -497,7 +516,7 @@ def main() -> None:
         "--banks-dir",
         type=Path,
         default=Path(__file__).resolve().parent / "banks",
-        help="Directory containing animal_books_20.json and lofi_recipes_bank.json",
+        help="Directory containing animal_books_20.json, lofi_recipes_bank.json, and lofi_story_arcs.json",
     )
     parser.add_argument("--subjects", type=str, default="")
     parser.add_argument("--plan-file", type=Path, default=None)
@@ -545,12 +564,18 @@ def main() -> None:
     else:
         topic = args.topic.strip()
         age_group = args.age_group
+        character_hint = ""
         subjects = [s.strip() for s in args.subjects.split(",") if s.strip()] if args.subjects else []
+
+        # Load baked-in solo/couple story preset ONLY when custom topic box is blank
+        if not topic and args.story_preset and args.story_preset not in ("custom", "none"):
+            arc_entry = load_story_preset(args.story_preset, args.banks_dir)
+            topic = arc_entry["story_idea"]
+            character_hint = arc_entry.get("character_sheet", "")
+            print(f"[Story Preset] Loaded '{args.story_preset}' ({arc_entry.get('cast_type', 'solo')}): {arc_entry['title']}", flush=True)
 
         if bank_entry is not None:
             if mode == "lofi_story_arc":
-                # Combine recipe mood + user's story idea; let Stage 0 write a cohesive chronological arc
-                # (unless user explicitly passed comma-separated custom_subjects beats)
                 recipe_mood = f"{bank_entry['title']} — {bank_entry['topic']}"
                 topic = f"{topic} (Musical mood: {recipe_mood})" if topic else f"Cohesive visual story arc for: {recipe_mood}"
                 print(f"[Bank] Story Arc mode using recipe mood '{args.bank_id}': {bank_entry['title']}", flush=True)
@@ -562,16 +587,24 @@ def main() -> None:
                 print(f"[Bank] Loaded '{args.bank_id}' ({len(subjects)} curated items): {bank_entry['title']}", flush=True)
 
         if not topic and not subjects:
-            raise ValueError("Provide --topic, --bank-id, --subjects, or --plan-file.")
+            raise ValueError("Provide --topic, --story-preset, --bank-id, --subjects, or --plan-file.")
         if not topic:
             topic = ", ".join(subjects[:3])
 
         total_items = len(subjects) if subjects else default_total
-        print(f"[Stage 0] Planning {mode} ({total_items} items, {trim_size}): '{topic}'...", flush=True)
-        plan = call_llm_plan(mode, topic, age_group, total_items, subjects=subjects or None)
+        print(f"[Stage 0] Planning {mode} ({total_items} items, {trim_size}): '{topic[:100]}...'", flush=True)
+        plan = call_llm_plan(
+            mode,
+            topic,
+            age_group,
+            total_items,
+            subjects=subjects or None,
+            character_hint=character_hint,
+        )
         plan["_meta"] = {
             "mode": mode,
             "topic": topic,
+            "story_preset": args.story_preset,
             "author": args.author,
             "age_group": age_group,
             "trim_size": trim_size,

@@ -1,0 +1,74 @@
+{
+  "solo_01_midnight_study": {
+    "title": "Midnight Study & Balcony Coffee",
+    "cast_type": "solo",
+    "character_sheet": "young woman in her early 20s wearing an oversized sage-green hoodie, dark sweatpants, headphones around her neck, messy brown bun",
+    "story_idea": "Desk study at midnight -> kitchen coffee -> high-rise night skyline -> breezy balcony -> midnight rain outside window"
+  },
+  "solo_02_vinyl_rainy_room": {
+    "title": "Vinyl & Rainy Room",
+    "cast_type": "solo",
+    "character_sheet": "young woman in her early 20s wearing an oversized terracotta knit sweater, dark comfy joggers, round glasses, loose shoulder-length dark hair",
+    "story_idea": "Spinning vinyl at dusk -> browsing record crates -> retro kitchen tea -> neon rainy window -> sleeping orange cat by turntables"
+  },
+  "solo_03_monsoon_chai_veranda": {
+    "title": "Monsoon Chai Veranda",
+    "cast_type": "solo",
+    "character_sheet": "young man in his early 20s wearing an oversized charcoal-gray hoodie, dark casual pants, wire-rim glasses, tousled black hair",
+    "story_idea": "Hillside wooden veranda at dusk -> pouring steaming kulhad chai -> heavy monsoon rain -> glowing brass lantern -> shuttered window night view"
+  },
+  "solo_04_late_night_jazz_cafe": {
+    "title": "Late-Night Jazz Cafe",
+    "cast_type": "solo",
+    "character_sheet": "young woman in her early 20s wearing an oversized camel wool sweater, dark pleated skirt, beanie, over-ear headphones",
+    "story_idea": "Corner jazz cafe booth -> espresso counter -> fogged rainy window -> clear umbrella walk -> lantern-lit canal bridge at night"
+  },
+  "solo_05_sunset_rooftop_chill": {
+    "title": "Sunset Rooftop Chill",
+    "cast_type": "solo",
+    "character_sheet": "young man in his early 20s wearing an oversized dusty-blue hoodie, dark jeans, wireless headphones, messy dark hair",
+    "story_idea": "Golden dusk rooftop -> string lights glowing -> evening city overpass -> warm loft desk -> starry night skyline"
+  },
+  "solo_06_train_to_hills": {
+    "title": "Night Train to the Hills",
+    "cast_type": "solo",
+    "character_sheet": "young woman in her early 20s wearing an oversized mustard knit cardigan over a cream tee, dark jeans, braided hair",
+    "story_idea": "Twilight train window -> raindrops on train glass -> lantern-lit hill station -> misty pine path -> cozy wooden cabin porch at night"
+  },
+  "couple_01_garden_to_coast": {
+    "title": "Twilight Garden to Misty Coast",
+    "cast_type": "couple",
+    "character_sheet": "cozy young couple: a young woman in an oversized cream knit sweater and dark jeans, and a young man in a loose navy hoodie and khaki pants",
+    "story_idea": "Twilight garden bench side-by-side -> dusk stone path -> misty coastal overlook (back-view) -> shared umbrella on rain-lit road -> rainy cafe tea"
+  },
+  "couple_02_rainy_cafe_evening": {
+    "title": "Rainy Cafe Evening",
+    "cast_type": "couple",
+    "character_sheet": "cozy young couple: a young woman in an oversized burgundy hoodie and dark skirt, and a young man in an oversized olive sweater and dark pants",
+    "story_idea": "Arriving under shared umbrella -> warm jazz cafe booth -> sharing headphones by rainy window -> wet street walk -> fairy-lit balcony at night"
+  },
+  "couple_03_rooftop_stargazing": {
+    "title": "Rooftop Stargazing",
+    "cast_type": "couple",
+    "character_sheet": "cozy young couple: a young woman in an oversized lavender sweatshirt and dark sweatpants, and a young man in a loose charcoal hoodie and dark jeans",
+    "story_idea": "Rooftop floor cushions and fairy lights -> city skyline lighting up -> portable vinyl player -> starry railing (back-view) -> warm window nook"
+  },
+  "couple_04_monsoon_balcony_chai": {
+    "title": "Monsoon Balcony Chai",
+    "cast_type": "couple",
+    "character_sheet": "cozy young couple: a young woman in an oversized rust-orange knit sweater and dark pants, and a young man in a loose forest-green hoodie and dark joggers",
+    "story_idea": "Watching monsoon clouds at dusk -> making ginger chai -> blanketed balcony chairs -> wet leaves and town lights -> midnight shuttered window"
+  },
+  "couple_05_night_train_journey": {
+    "title": "Night Train Journey",
+    "cast_type": "couple",
+    "character_sheet": "cozy young couple: a young woman in an oversized oatmeal cardigan and dark jeans, and a young man in a loose slate-blue hoodie and dark pants",
+    "story_idea": "Twilight station platform -> glowing train window -> sharing headphones in rain -> station tea stall -> shared umbrella to hillside cottage"
+  },
+  "couple_06_autumn_park_walk": {
+    "title": "Autumn Park Walk",
+    "cast_type": "couple",
+    "character_sheet": "cozy young couple: a young woman in an oversized mustard knit sweater and dark jeans, and a young man in a loose brown corduroy jacket over a gray hoodie",
+    "story_idea": "Dusk autumn park path -> lakeside wooden bench -> corner bakery coffee -> lantern footbridge -> warm lamp-lit window seat at night"
+  }
+}
