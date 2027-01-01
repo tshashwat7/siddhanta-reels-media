@@ -276,7 +276,7 @@ def save_print_ready(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate KDP book assets matching local book-builder spec.")
     parser.add_argument("--book-type", choices=("advanced_story", "standard_story", "coloring_book"), default="advanced_story")
-    parser.add_argument("--topic", type=str, required=True)
+    parser.add_argument("--topic", type=str, required=False, default="")
     parser.add_argument("--author", type=str, default="Shaanvi")
     parser.add_argument("--age-group", type=str, default="4-8 years")
     parser.add_argument("--pages", type=int, default=24)
@@ -294,25 +294,59 @@ def main() -> None:
         action="store_true",
         help="Skip generating cover_art.jpg and cover_back.jpg (useful for 1-3 page re-rolls)",
     )
+    parser.add_argument(
+        "--bank-id",
+        type=str,
+        default="",
+        help="Optional book ID from animal_books_20.json (e.g., 01_baby_farm)",
+    )
+    parser.add_argument(
+        "--bank-file",
+        type=Path,
+        default=Path(__file__).resolve().parent / "banks" / "animal_books_20.json",
+        help="Path to the master subject bank JSON",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("out_book"))
     args = parser.parse_args()
 
+    topic = args.topic.strip()
+    age_group = args.age_group
     subjects = [s.strip() for s in args.subjects.split(",") if s.strip()] if args.subjects else []
-    num_pages = len(subjects) if subjects else max(4, min(36, args.pages))
+
+    if args.bank_id and args.bank_id != "none":
+        if not args.bank_file.is_file():
+            raise FileNotFoundError(f"Subject bank not found: {args.bank_file}")
+        bank = json.loads(args.bank_file.read_text(encoding="utf-8"))
+        if args.bank_id not in bank:
+            raise ValueError(f"Unknown --bank-id '{args.bank_id}'. Available: {list(bank.keys())}")
+        entry = bank[args.bank_id]
+        if not topic:
+            topic = entry["topic"]
+        if not age_group:
+            age_group = entry.get("age_group", "4-8 years")
+        # Manual --subjects still wins if you are doing a 1-3 page re-roll
+        if not subjects:
+            subjects = list(entry["subjects"])
+        print(f"[Bank] Loaded '{args.bank_id}' ({len(subjects)} curated subjects): {entry['title']}", flush=True)
+
+    if not topic:
+        raise ValueError("Provide either --topic or --bank-id.")
+
+    num_pages = len(subjects) if subjects else max(4, min(40, args.pages))
     is_coloring = args.book_type == "coloring_book"
     paper_type = args.paper_type or ("standard_bw" if is_coloring else "premium_color")
     gen_size, export_size = TRIM_SPECS[args.trim_size]
 
-    print(f"[Stage 0] Planning {args.book_type} ({args.trim_size}, {num_pages} pages): '{args.topic}'...", flush=True)
-    plan = call_llm_plan(args.book_type, args.topic, args.age_group, num_pages, subjects=subjects)
+    print(f"[Stage 0] Planning {args.book_type} ({args.trim_size}, {num_pages} pages): '{topic}'...", flush=True)
+    plan = call_llm_plan(args.book_type, topic, age_group, num_pages, subjects=subjects)
 
     out_dir = args.out_dir.resolve()
     art_dir = out_dir / "artwork"
     art_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Build flat image_prompts.json ("1".."N", "front_cover", "back_cover", "wrap_around_cover")
-    front_prompt = f"{plan.get('front_cover', args.topic)}. {FRONT_COVER_STYLE}"
-    back_prompt = f"{plan.get('back_cover', f'Peaceful scenic background from {args.topic}')}. {BACK_COVER_STYLE}"
+    front_prompt = f"{plan.get('front_cover', topic)}. {FRONT_COVER_STYLE}"
+    back_prompt = f"{plan.get('back_cover', f'Peaceful scenic background from {topic}')}. {BACK_COVER_STYLE}"
     wrap_prompt = f"{plan.get('wrap_around_cover', front_prompt)}. {FRONT_COVER_STYLE}"
 
     image_prompts: dict[str, str] = {}
@@ -377,7 +411,7 @@ def main() -> None:
     )
 
     book_cfg = {
-        "title": str(plan.get("title", args.topic)).strip(),
+        "title": str(plan.get("title", topic)).strip(),
         "author": args.author,
         "story": "story.txt",
         "artwork": "artwork/",
