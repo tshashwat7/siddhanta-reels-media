@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       lofi_recipe:
-        description: "Curated Lofi Recipe pack (or 'none' for custom mood)"
+        description: "Musical mood / Recipe pack (or 'none' for custom)"
         required: true
         default: "lofi_01_chillhop"
         type: choice
@@ -22,7 +22,7 @@ on:
           - lofi_11_bansuri_sleep
           - none
       style:
-        description: "lofi_story_arc (5-10 scene continuous story), lofi_scene_full (standalone), or lofi_bg_zero_humans"
+        description: "lofi_story_arc (continuous solo/couple story), lofi_scene_full (standalone), or lofi_bg_zero_humans"
         required: true
         default: "lofi_story_arc"
         type: choice
@@ -30,27 +30,45 @@ on:
           - lofi_story_arc
           - lofi_scene_full
           - lofi_bg_zero_humans
-      aspect_ratio:
-        description: "Output dimensions (16:9 YouTube mix, 9:16 Shorts/Reels, or 1:1 album cover)"
+      story_preset:
+        description: "Baked-in Solo & Couple Lofi Story Arcs (ignored if you type a custom idea below)"
         required: true
-        default: "16x9_1080p"
+        default: "solo_01_midnight_study"
         type: choice
         options:
-          - 16x9_1080p
-          - 9x16_shorts
-          - 1x1_cover
-      total_scenes:
-        description: "Total scenes in story arc (e.g. 6, 8, 10, or 12)"
+          - custom
+          - solo_01_midnight_study
+          - solo_02_vinyl_rainy_room
+          - solo_03_monsoon_chai_veranda
+          - solo_04_late_night_jazz_cafe
+          - solo_05_sunset_rooftop_chill
+          - solo_06_train_to_hills
+          - couple_01_garden_to_coast
+          - couple_02_rainy_cafe_evening
+          - couple_03_rooftop_stargazing
+          - couple_04_monsoon_balcony_chai
+          - couple_05_night_train_journey
+          - couple_06_autumn_park_walk
+      custom_story_idea:
+        description: "Custom story idea (leave blank to use story_preset; fill in to override once presets are done)"
+        required: false
+        default: ""
+        type: string
+      format_and_scenes:
+        description: "Aspect Ratio | Total Scenes (16:9 YouTube, 9:16 Shorts, or 1:1 Cover)"
         required: true
-        default: "8"
+        default: "16x9_1080p | 6"
         type: choice
         options:
-          - "6"
-          - "8"
-          - "10"
-          - "12"
+          - "16x9_1080p | 6"
+          - "16x9_1080p | 8"
+          - "16x9_1080p | 10"
+          - "16x9_1080p | 12"
+          - "9x16_shorts | 6"
+          - "9x16_shorts | 8"
+          - "1x1_cover | 4"
       image_model:
-        description: "Cloudflare model (phoenix=4/day best continuity, lucid=3/day, schnell=all in 1 run)"
+        description: "Cloudflare model (phoenix=4/day best Lofi vibe, lucid=3/day, schnell=all in 1 run)"
         required: true
         default: "@cf/leonardo/phoenix-1.0"
         type: choice
@@ -74,14 +92,9 @@ on:
         default: ""
         type: string
       batch_range:
-        description: "Scenes to render today: '1-4', '5-8', '9-12', or 'all'"
+        description: "Scenes to render today: '1-4', '5-8', 'all', or '0' (plan-only preview)"
         required: true
         default: "1-4"
-        type: string
-      story_idea:
-        description: "Story arc idea (e.g. 'girl studying -> night skyscraper view -> balcony coffee' or 'couple bench -> coast -> umbrella road')"
-        required: false
-        default: ""
         type: string
       custom_beats:
         description: "Optional comma-separated exact scene beats (or 1-2 scene re-rolls)"
@@ -139,16 +152,17 @@ jobs:
           CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
           MODE: ${{ inputs.style }}
           BANK_ID: ${{ inputs.lofi_recipe }}
-          ASPECT_RATIO: ${{ inputs.aspect_ratio }}
-          TOTAL_SCENES: ${{ inputs.total_scenes }}
+          STORY_PRESET: ${{ inputs.story_preset }}
+          FORMAT_AND_SCENES: ${{ inputs.format_and_scenes }}
           BATCH_RANGE: ${{ inputs.batch_range }}
-          TOPIC: ${{ inputs.story_idea }}
+          TOPIC: ${{ inputs.custom_story_idea }}
           SUBJECTS: ${{ inputs.custom_beats }}
         run: |
           ARGS=(
             --mode "$MODE"
-            --trim-and-count "${ASPECT_RATIO} | ${TOTAL_SCENES}"
+            --trim-and-count "$FORMAT_AND_SCENES"
             --batch-range "$BATCH_RANGE"
+            --story-preset "$STORY_PRESET"
             --run-options "interior_only"
             --out-dir "out_lofi"
           )
@@ -169,6 +183,6 @@ jobs:
       - name: Upload Lofi Image Batch ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: lofi-${{ inputs.lofi_recipe }}-${{ inputs.style }}-${{ inputs.batch_range }}-run${{ github.run_number }}
+          name: lofi-${{ inputs.story_preset }}-${{ inputs.batch_range }}-run${{ github.run_number }}
           path: out_lofi/**
           retention-days: 30
