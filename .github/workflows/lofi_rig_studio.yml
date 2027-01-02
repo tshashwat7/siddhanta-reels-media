@@ -1,0 +1,203 @@
+name: Lofi Rig Studio (1-Click 1080p Visuals & 60-Min Mix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      rig_id:
+        description: "Validated Master Rig folder in lofi_rig_studio/assets/rigs/"
+        required: true
+        default: "attic_guitar_room"
+        type: choice
+        options:
+          - attic_guitar_room
+          - monsoon_chai_window
+      lofi_recipe:
+        description: "Exterior vista preset (mapped to lofi_studio recipes)"
+        required: true
+        default: "lofi_08_monsoon_piano"
+        type: choice
+        options:
+          - lofi_01_chillhop
+          - lofi_02_dusty_boombap
+          - lofi_03_rainy_guitar
+          - lofi_04_jazz_hop
+          - lofi_05_lofi_house
+          - lofi_06_synth_chill
+          - lofi_07_ambient_sleep
+          - lofi_08_monsoon_piano
+          - lofi_09_midnight_highway
+          - lofi_10_emotional_guitar
+          - lofi_11_bansuri_sleep
+          - custom
+      weather_fx:
+        description: "Exterior weather behind window ('auto' uses recipe default)"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - rain
+          - snow
+          - clear_stars
+          - clouds_only
+      time_progression:
+        description: "1 night vista (1 image) or 3-phase Dusk -> Twilight -> Midnight (3 images)"
+        required: true
+        default: "single_night"
+        type: choice
+        options:
+          - single_night
+          - 3_phase_dusk_to_midnight
+      image_model:
+        description: "Cloudflare Workers AI model"
+        required: true
+        default: "@cf/leonardo/phoenix-1.0"
+        type: choice
+        options:
+          - "@cf/leonardo/phoenix-1.0"
+          - "@cf/black-forest-labs/flux-1-schnell"
+      cf_account:
+        description: "Cloudflare account (10,000 free Neurons/day each)"
+        required: true
+        default: "account_1"
+        type: choice
+        options:
+          - account_1
+          - account_2
+          - account_3
+      loop_sec:
+        description: "Seamless loop duration in seconds"
+        required: true
+        default: "16"
+        type: choice
+        options:
+          - "16"
+          - "20"
+      audio_run_id:
+        description: "Optional: GitHub Actions Run ID from lofi_studio to auto-mux a 60-min MP4"
+        required: false
+        default: ""
+        type: string
+      custom_vista_prompt:
+        description: "Optional: Custom exterior-only vista prompt (overrides lofi_recipe)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  render_lofi_rig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout lofi-rig-studio branch
+        uses: actions/checkout@v4
+        with:
+          ref: lofi-rig-studio
+
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install --no-cache-dir -r lofi_rig_studio/requirements.txt
+
+      - name: Validate Selected Master Rig
+        env:
+          RIG_ID: ${{ inputs.rig_id }}
+        run: |
+          python -u lofi_rig_studio/engine/validate_rig.py \
+            --rig-dir "lofi_rig_studio/assets/rigs/${RIG_ID}" \
+            --qa-out "lofi_rig_studio/out/qa_debug_overlay.png"
+
+      - name: Generate Exterior Vista Backdrops ($0 Cloudflare Workers AI)
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cf_account == 'account_3' && secrets.CLOUDFLARE_ACCOUNT_ID_3 || (inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_ACCOUNT_ID_2 || secrets.CLOUDFLARE_ACCOUNT_ID) }}
+          CLOUDFLARE_API_TOKEN: ${{ inputs.cf_account == 'account_3' && secrets.CLOUDFLARE_API_TOKEN_3 || (inputs.cf_account == 'account_2' && secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_API_TOKEN) }}
+          CLOUDFLARE_IMAGE_MODEL: ${{ inputs.image_model }}
+          LOFI_RECIPE: ${{ inputs.lofi_recipe }}
+          WEATHER_FX: ${{ inputs.weather_fx }}
+          TIME_PROGRESSION: ${{ inputs.time_progression }}
+          CUSTOM_VISTA_PROMPT: ${{ inputs.custom_vista_prompt }}
+        run: |
+          ARGS=(
+            --recipe "$LOFI_RECIPE"
+            --progression "$TIME_PROGRESSION"
+            --weather "$WEATHER_FX"
+            --model "$CLOUDFLARE_IMAGE_MODEL"
+            --out-dir "lofi_rig_studio/out/backdrops"
+          )
+          if [ -n "$CUSTOM_VISTA_PROMPT" ]; then
+            ARGS+=(--custom-prompt "$CUSTOM_VISTA_PROMPT")
+          fi
+          python -u lofi_rig_studio/engine/backdrop_generator.py "${ARGS[@]}"
+
+      - name: Composite 1080p Seamless Loops (Z-Order Stack)
+        env:
+          RIG_ID: ${{ inputs.rig_id }}
+          LOOP_SEC: ${{ inputs.loop_sec }}
+        run: |
+          RESOLVED_WEATHER=$(python -c 'import json; print(json.load(open("lofi_rig_studio/out/backdrops/backdrops_manifest.json"))["resolved_weather"])')
+          mkdir -p lofi_rig_studio/out/loops
+          python -c '
+          import json, subprocess, sys
+          m = json.load(open("lofi_rig_studio/out/backdrops/backdrops_manifest.json"))
+          for b in m["backdrops"]:
+              phase = b["phase"]
+              cmd = [
+                  sys.executable, "-u", "lofi_rig_studio/engine/lofi_rig_compositor.py",
+                  "--rig-dir", f"lofi_rig_studio/assets/rigs/{sys.argv[1]}",
+                  "--backdrop", b["path"],
+                  "--out", f"lofi_rig_studio/out/loops/{phase}.mp4",
+                  "--weather", sys.argv[2],
+                  "--loop-sec", sys.argv[3],
+                  "--fps", "24",
+              ]
+              subprocess.run(cmd, check=True)
+          ' "$RIG_ID" "$RESOLVED_WEATHER" "$LOOP_SEC"
+
+      - name: Download Audio & Assemble Full Mix (if audio_run_id provided)
+        if: ${{ inputs.audio_run_id != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUDIO_RUN_ID: ${{ inputs.audio_run_id }}
+          RIG_ID: ${{ inputs.rig_id }}
+          LOFI_RECIPE: ${{ inputs.lofi_recipe }}
+        run: |
+          if ! [[ "$AUDIO_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Invalid audio_run_id: must be numeric" >&2
+            exit 1
+          fi
+          mkdir -p /tmp/lofi_audio
+          gh run download "$AUDIO_RUN_ID" --dir /tmp/lofi_audio
+          AUDIO_PATH=$(find /tmp/lofi_audio -type f \( -name "*.wav" -o -name "*.mp3" -o -name "*.m4a" \) | head -n 1)
+          if [ -z "$AUDIO_PATH" ]; then
+            echo "No audio file (.wav/.mp3/.m4a) found in run $AUDIO_RUN_ID" >&2
+            exit 1
+          fi
+          echo "Using audio track: $AUDIO_PATH"
+          LOOPS=()
+          for p in dusk twilight midnight; do
+            if [ -f "lofi_rig_studio/out/loops/${p}.mp4" ]; then
+              LOOPS+=("lofi_rig_studio/out/loops/${p}.mp4")
+            fi
+          done
+          python -u lofi_rig_studio/engine/mix_assembler.py \
+            --loops "${LOOPS[@]}" \
+            --audio "$AUDIO_PATH" \
+            --out "lofi_rig_studio/out/final_${RIG_ID}_${LOFI_RECIPE}.mp4"
+
+      - name: Upload Lofi Rig Studio Output Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lofi-rig-${{ inputs.rig_id }}-${{ inputs.lofi_recipe }}-run${{ github.run_number }}
+          path: lofi_rig_studio/out/**
+          retention-days: 14
