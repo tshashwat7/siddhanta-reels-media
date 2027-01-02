@@ -1,0 +1,66 @@
+{
+  "style_suffix": "Studio Ghibli inspired painterly anime exterior landscape illustration, rich atmospheric depth, soft cinematic sky and distant horizon, 16:9 widescreen outdoor view only, no window frame, no interior, no people, no text, no watermark",
+  "negative_prompt": "window frame, window sill, mullions, glass pane, interior, room, curtains, wall, desk, lamp, people, person, character, human, face, hands, text, letters, watermark, logo, signature, border, frame, 3D CGI, photorealistic",
+  "phase_modifiers": {
+    "dusk": "warm golden-orange and pastel coral sunset sky, glowing horizon clouds, soft late-evening atmospheric haze",
+    "twilight": "deep lavender-blue and indigo blue-hour sky, first faint stars appearing, warm distant amber lights switching on",
+    "midnight": "deep serene midnight indigo sky, soft glowing moon, peaceful starry night atmosphere, gentle distant warm lights"
+  },
+  "recipes": {
+    "lofi_01_chillhop": {
+      "title": "Monday Chillhop Study Beats",
+      "default_weather": "rain",
+      "base_vista": "wide distant Japanese residential city skyline and tiled rooftops, glowing apartment windows, gentle power lines against an expansive sky, misty hills on the horizon"
+    },
+    "lofi_02_dusty_boombap": {
+      "title": "Tuesday Dusty Vinyl Boom-Bap",
+      "default_weather": "clouds_only",
+      "base_vista": "nostalgic 90s urban neighborhood rooftops, distant water towers, glowing amber streetlamps, soft drifting cumulus clouds over a quiet metropolitan skyline"
+    },
+    "lofi_03_rainy_guitar": {
+      "title": "Wednesday Rainy Acoustic & Nylon Guitar",
+      "default_weather": "rain",
+      "base_vista": "lush misty pine-covered mountain valley, layered green cedar ridges fading into soft fog, quiet distant hillside cottage lights, expansive rainy sky"
+    },
+    "lofi_04_jazz_hop": {
+      "title": "Thursday Late-Night Jazz Cafe",
+      "default_weather": "rain",
+      "base_vista": "tranquil rain-slicked European-meets-Tokyo city avenue seen from an upper floor, warm amber streetlamp bokeh, distant bridge lights, reflective wet rooftops"
+    },
+    "lofi_05_lofi_house": {
+      "title": "Friday Warm Lofi House Groove",
+      "default_weather": "clouds_only",
+      "base_vista": "panoramic shimmering coastal city skyline, distant illuminated suspension bridge over calm bay water, glowing high-rise towers under dramatic pastel clouds"
+    },
+    "lofi_06_synth_chill": {
+      "title": "Saturday Nostalgic Analog & Tremolo Chill",
+      "default_weather": "clear_stars",
+      "base_vista": "dreamy rolling coastal hills overlooking a glassy ocean bay, lone glowing lighthouse on a distant headland, soft pastel horizon clouds"
+    },
+    "lofi_07_ambient_sleep": {
+      "title": "Sunday Deep Sleep & Ambient Felt Keys",
+      "default_weather": "snow",
+      "base_vista": "peaceful snowy evergreen pine forest and gentle alpine peaks under a vast calm sky, soft silver moonlight reflecting on untouched snowfields"
+    },
+    "lofi_08_monsoon_piano": {
+      "title": "Monsoon Rain & Soft Piano",
+      "default_weather": "rain",
+      "base_vista": "lush Indian Western Ghats hillside during monsoon, wet tropical foliage and palm silhouettes in the distance, rolling misty clouds over dark green valleys and warm distant town lights"
+    },
+    "lofi_09_midnight_highway": {
+      "title": "Midnight Highway Chill",
+      "default_weather": "clear_stars",
+      "base_vista": "sweeping distant valley view with a curved illuminated mountain highway ribboning through dark pine hills, soft golden streetlamp reflections and deep starry sky"
+    },
+    "lofi_10_emotional_guitar": {
+      "title": "Emotional Rainy Window Guitar",
+      "default_weather": "rain",
+      "base_vista": "quiet misty riverside town rooftops and stone bridge in soft evening rain, warm golden lantern reflections shimmering on dark water, atmospheric overcast sky"
+    },
+    "lofi_11_bansuri_sleep": {
+      "title": "Peaceful Bansuri Flute & Warm Sleep",
+      "default_weather": "clear_stars",
+      "base_vista": "serene Himalayan valley and tranquil lotus lake surrounded by soft mountain mist, distant silver snow peaks under a luminous moon and peaceful starry sky"
+    }
+  }
+}
