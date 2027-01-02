@@ -1,0 +1,56 @@
+{
+  "rig_id": "attic_guitar_room",
+  "display_name": "Cozy Attic Bedroom & Guitar",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "window_bbox": [
+    1265,
+    115,
+    1720,
+    840
+  ],
+  "blink": {
+    "enabled": false,
+    "patch_file": "blink_patch.png",
+    "duration_ms": 150,
+    "timestamps_sec": []
+  },
+  "steam_emitters": [
+    {
+      "name": "coffee_mug",
+      "x": 928,
+      "y": 745,
+      "width": 70,
+      "height": 140,
+      "opacity": 0.42
+    }
+  ],
+  "glow": {
+    "mask_file": "glow_mask.png",
+    "tint_rgb": [
+      255,
+      196,
+      118
+    ],
+    "strength": 0.34,
+    "primary_cycles": 2,
+    "secondary_cycles": 5
+  },
+  "ambient_color_match": {
+    "enabled": true,
+    "strength": 0.14
+  },
+  "foliage_sway": {
+    "enabled": false,
+    "mask_file": "foliage_mask.png",
+    "amplitude_px": 4.0
+  },
+  "recommended_recipes": [
+    "lofi_03_rainy_guitar",
+    "lofi_10_emotional_guitar",
+    "lofi_01_chillhop",
+    "lofi_07_ambient_sleep"
+  ]
+}
