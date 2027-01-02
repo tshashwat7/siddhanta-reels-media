@@ -4,4 +4,5 @@ __pycache__/
 *.mp4
 *.wav
 *.mp3
+*.m4a
 assets/rigs/_synthetic_test/
