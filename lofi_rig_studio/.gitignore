@@ -1,0 +1,7 @@
+out/
+__pycache__/
+*.pyc
+*.mp4
+*.wav
+*.mp3
+assets/rigs/_synthetic_test/
