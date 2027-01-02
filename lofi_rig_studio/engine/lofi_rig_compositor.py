@@ -317,29 +317,32 @@ def precompute_steam_grid(emitter: dict[str, Any], width: int, height: int) -> d
 
 
 def apply_animated_steam(frame: np.ndarray, grid: dict[str, Any], u: float, steam_color: np.ndarray) -> None:
-    """Apply subtle curling shimmer + 3 rising seamless steam wisps directly onto frame."""
+    """Apply smooth bilinear curling shimmer + 3 rising seamless steam wisps directly onto frame."""
     y1, y2, x1, x2 = grid["y1"], grid["y2"], grid["x1"], grid["x2"]
     patch = frame[y1:y2, x1:x2]
     xn, yn = grid["xn"], grid["yn"]
 
-    # 1. Gentle heat-shimmer warp (animates any painted steam baked into room_fg.png)
-    shift_x = np.round(3.0 * np.sin(2.0 * math.pi * (yn * 1.8 - 2.0 * u))).astype(np.int32)
-    sx = np.clip(grid["p_xs"] - shift_x, 0, grid["bw"] - 1)
-    shimmer = patch[grid["p_ys"], sx]
-    env_sh = (grid["env"] * 0.75)[:, :, None]
+    # 1. Smooth bilinear heat-shimmer warp (curls any painted steam baked into room_fg.png)
+    shift_f = 5.5 * np.sin(2.0 * math.pi * (yn * 1.8 - 2.0 * u)) * grid["env"]
+    sx_f = np.clip(grid["p_xs"].astype(np.float32) - shift_f, 0.0, float(grid["bw"] - 1))
+    sx0 = np.floor(sx_f).astype(np.int32)
+    sx1 = np.minimum(sx0 + 1, grid["bw"] - 1)
+    wx = (sx_f - sx0)[:, :, None]
+    shimmer = patch[grid["p_ys"], sx0] * (1.0 - wx) + patch[grid["p_ys"], sx1] * wx
+    env_sh = np.clip(grid["env"] * 1.15, 0.0, 0.92)[:, :, None]
     patch = patch * (1.0 - env_sh) + shimmer * env_sh
 
     # 2. Three rising, curling wisps with exact integer cycle counts (2, 3, 4)
-    w1 = np.exp(-(((xn - 0.25 * np.sin(2.0 * math.pi * (yn * 1.3 - 2.0 * u))) / 0.24) ** 2))
-    w1 *= 0.5 + 0.5 * np.sin(2.0 * math.pi * (yn * 1.5 - 2.0 * u))
-    w2 = np.exp(-(((xn + 0.28 * np.sin(2.0 * math.pi * (yn * 1.7 - 3.0 * u + 0.35))) / 0.28) ** 2))
-    w2 *= 0.5 + 0.5 * np.sin(2.0 * math.pi * (yn * 2.0 - 3.0 * u + 0.6))
-    w3 = np.exp(-(((xn - 0.16 * np.cos(2.0 * math.pi * (yn * 2.1 - 4.0 * u + 0.15))) / 0.20) ** 2))
-    w3 *= 0.5 + 0.5 * np.cos(2.0 * math.pi * (yn * 1.6 - 4.0 * u))
+    w1 = np.exp(-(((xn - 0.28 * np.sin(2.0 * math.pi * (yn * 1.4 - 2.0 * u))) / 0.25) ** 2))
+    w1 *= 0.45 + 0.55 * np.sin(2.0 * math.pi * (yn * 1.5 - 2.0 * u))
+    w2 = np.exp(-(((xn + 0.30 * np.sin(2.0 * math.pi * (yn * 1.8 - 3.0 * u + 0.35))) / 0.28) ** 2))
+    w2 *= 0.45 + 0.55 * np.sin(2.0 * math.pi * (yn * 2.0 - 3.0 * u + 0.6))
+    w3 = np.exp(-(((xn - 0.18 * np.cos(2.0 * math.pi * (yn * 2.2 - 4.0 * u + 0.15))) / 0.22) ** 2))
+    w3 *= 0.45 + 0.55 * np.cos(2.0 * math.pi * (yn * 1.6 - 4.0 * u))
 
-    boosted_op = min(0.82, grid["opacity"] * 1.35)
-    density = (0.45 * w1 + 0.35 * w2 + 0.25 * w3) * grid["env"] * boosted_op
-    s_a = np.clip(density, 0.0, 0.78)[:, :, None].astype(np.float32)
+    boosted_op = min(0.95, grid["opacity"] * 1.85)
+    density = (0.55 * w1 + 0.45 * w2 + 0.35 * w3) * grid["env"] * boosted_op
+    s_a = np.clip(density, 0.0, 0.85)[:, :, None].astype(np.float32)
 
     frame[y1:y2, x1:x2] = patch + (steam_color - patch) * s_a
 
@@ -577,9 +580,16 @@ def composite_loop(
             for grid in steam_grids:
                 apply_animated_steam(frame, grid, u, steam_color)
 
-            # [Z=6] Warm Lamp / Fireplace Breathing Glow
-            pulse = 0.55 + 0.33 * math.sin(2.0 * math.pi * glow_c1 * u) + 0.12 * math.sin(2.0 * math.pi * glow_c2 * u + 0.7)
-            frame = frame + glow_layer * pulse
+            # [Z=6] Warm Lamp / Fireplace Breathing Glow & Gentle Flicker
+            breath = (
+                0.68 * math.sin(2.0 * math.pi * max(glow_c1, 3) * u)
+                + 0.20 * math.sin(2.0 * math.pi * max(glow_c2, 7) * u + 0.7)
+                + 0.12 * math.cos(2.0 * math.pi * 11 * u + 1.4)
+            )
+            if breath < 0.0:
+                frame = frame * (1.0 - glow_mask * (0.18 * (-breath)))
+            else:
+                frame = frame + glow_layer * (1.55 * breath)
 
             # [Z=7] Interior Floating Warm Dust Motes
             for m in motes:
