@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Lofi Rig Studio — Layered 2D Z-Order Compositor (v2: Dark Night Grade, Cloud Drift, Leaf Sway, Steam).
+"""Lofi Rig Studio — Layered 2D Z-Order Compositor (v2.1: Silhouette Leaf Sway, 2-Layer Clouds, Dark Night Grade, Steam).
 
 Composites a 16s or 20s seamless 1080p loop @ 24fps in strict Z-order:
-  [Z=0] Swappable Outdoor Backdrop Vista (night-graded + exterior foliage breeze sway)
-  [Z=1] Exterior Weather & Sky Motion (dark rolling storm clouds, valley mist, 4-pt stars, 2-layer rain/snow)
+  [Z=0] Swappable Outdoor Backdrop Vista (night-graded + exterior foliage/silhouette breeze sway)
+  [Z=1] Exterior Weather & Sky Motion (2-layer drifting storm/moonlit clouds, valley mist, 4-pt stars, 2-layer rain/snow)
   [Z=2] Window Glass Layer (subtle 6% reflection + optional glass rain droplets)
   [Z=3] Foreground Room & Character (room_fg.png RGBA, auto-tinted + optional indoor foliage_mask.png sway)
   [Z=4] Timed Eye-Blink Overlay (blink_patch.png with 1-frame 50% feathering)
-  [Z=5] Localized Rising Coffee/Tea Steam (shimmer warp + multi-wisp rising plume)
-  [Z=6] Warm Lamp / Fireplace Breathing Glow (driven by glow_mask.png)
+  [Z=5] Localized Rising Coffee/Tea Steam (bilinear shimmer warp + multi-wisp rising plume)
+  [Z=6] Warm Lamp / Fireplace Breathing Glow & Gentle Flicker (driven by glow_mask.png)
   [Z=7] Interior Floating Warm Dust Motes
   [Z=8] Subtle Film Grain + Vignette + Optional Cosine Micro-Zoom
 """
@@ -61,7 +61,6 @@ def grade_exterior_backdrop(
         return backdrop
     norm = np.clip(backdrop / 255.0, 0.0, 1.0)
     darkened = (norm ** gamma) * brightness
-    # Protect bright highlights (moon, glowing distant town lights)
     lum = 0.299 * norm[:, :, 0] + 0.587 * norm[:, :, 1] + 0.114 * norm[:, :, 2]
     hl_keep = np.clip((lum - 0.62) / 0.30, 0.0, 1.0)[:, :, None]
     graded = darkened * (1.0 - hl_keep) + norm * hl_keep
@@ -86,27 +85,28 @@ def compute_ambient_tint(
 
 
 def build_exterior_foliage_mask(backdrop: np.ndarray, window_bbox: list[int]) -> np.ndarray:
-    """Detect palm leaves & hillside foliage in the lower 60% of the exterior window for wind sway."""
+    """Detect both dark green foliage AND near-black palm/tree silhouettes in the lower window."""
     h, w, _ = backdrop.shape
     x1, y1, x2, y2 = window_bbox
     r, g, b = backdrop[:, :, 0], backdrop[:, :, 1], backdrop[:, :, 2]
     lum = 0.299 * r + 0.587 * g + 0.114 * b
 
-    # Dark green/teal foliage (excludes bright sky & glowing yellow town lights)
-    greenish = np.clip((g - r + 10.0) / 30.0, 0.0, 1.0)
-    dark_leaf = np.clip((115.0 - lum) / 55.0, 0.0, 1.0) * np.clip((lum - 4.0) / 18.0, 0.0, 1.0)
-    raw = greenish * dark_leaf
+    # 1. Greenish foliage  2. Very dark backlit palm/tree silhouettes (excludes bright lights & sky)
+    greenish = np.clip((g - r + 14.0) / 28.0, 0.0, 1.0)
+    dark_sil = np.clip((48.0 - lum) / 36.0, 0.0, 1.0)
+    not_bright = np.clip((105.0 - lum) / 45.0, 0.0, 1.0)
+    raw = np.maximum(greenish * not_bright, dark_sil)
 
-    # Restrict softly to lower 58% of window_bbox (leaves, palms, trees)
+    # Restrict softly to lower 52% of window_bbox (leaves, palms, hillside trees)
     yy = np.arange(h, dtype=np.float32)[:, None]
-    split_y = y1 + (y2 - y1) * 0.42
-    vert_mask = np.clip((yy - split_y) / max(1.0, (y2 - y1) * 0.14), 0.0, 1.0)
+    split_y = y1 + (y2 - y1) * 0.48
+    vert_mask = np.clip((yy - split_y) / max(1.0, (y2 - y1) * 0.12), 0.0, 1.0)
     raw = raw * vert_mask
 
     mask_im = Image.fromarray(np.clip(raw * 255.0, 0, 255).astype(np.uint8), mode="L")
-    mask_im = mask_im.filter(ImageFilter.GaussianBlur(radius=8))
+    mask_im = mask_im.filter(ImageFilter.GaussianBlur(radius=6))
     mask = np.asarray(mask_im, dtype=np.float32) / 255.0
-    return np.clip((mask - 0.08) / 0.55, 0.0, 1.0)[:, :, None]
+    return np.clip((mask - 0.10) / 0.50, 0.0, 1.0)[:, :, None]
 
 
 def apply_horizontal_sway(
@@ -135,15 +135,34 @@ def build_storm_cloud_tile(width: int, height: int, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
     im = Image.new("L", (width, height), 0)
     draw = ImageDraw.Draw(im)
-    for _ in range(28):
+    for _ in range(32):
         cx = int(rng.integers(0, width))
         cy = int(rng.integers(int(height * 0.04), int(height * 0.44)))
         rx = int(rng.integers(150, 360))
         ry = int(rng.integers(32, 85))
-        val = int(rng.integers(85, 185))
+        val = int(rng.integers(95, 200))
         for ox in (-width, 0, width):
             draw.ellipse([cx + ox - rx, cy - ry, cx + ox + rx, cy + ry], fill=val)
-    im = im.filter(ImageFilter.GaussianBlur(radius=34))
+    im = im.filter(ImageFilter.GaussianBlur(radius=32))
+    return (np.asarray(im, dtype=np.float32) / 255.0)[:, :, None]
+
+
+def build_moonlit_cloud_rim_tile(width: int, height: int, window_bbox: list[int], seed: int) -> np.ndarray:
+    """Fast-moving soft silver-blue moonlit cloud wisps in the upper 40% of window_bbox."""
+    rng = np.random.default_rng(seed)
+    _, y1, _, y2 = window_bbox
+    win_h = max(1, y2 - y1)
+    im = Image.new("L", (width, height), 0)
+    draw = ImageDraw.Draw(im)
+    for _ in range(22):
+        cx = int(rng.integers(0, width))
+        cy = int(rng.integers(int(y1 + win_h * 0.04), int(y1 + win_h * 0.40)))
+        rx = int(rng.integers(110, 270))
+        ry = int(rng.integers(18, 46))
+        val = int(rng.integers(75, 165))
+        for ox in (-width, 0, width):
+            draw.ellipse([cx + ox - rx, cy - ry, cx + ox + rx, cy + ry], fill=val)
+    im = im.filter(ImageFilter.GaussianBlur(radius=24))
     return (np.asarray(im, dtype=np.float32) / 255.0)[:, :, None]
 
 
@@ -312,7 +331,7 @@ def precompute_steam_grid(emitter: dict[str, Any], width: int, height: int) -> d
         "p_xs": np.arange(bw, dtype=np.int32)[None, :],
         "xn": xn, "yn": yn,
         "env": (v_env * h_env).astype(np.float32),
-        "opacity": float(emitter.get("opacity", 0.52)),
+        "opacity": float(emitter.get("opacity", 0.55)),
     }
 
 
@@ -397,7 +416,7 @@ def composite_loop(
     glass_reflection: float = 0.06,
     exterior_brightness: float = 0.68,
     exterior_gamma: float = 1.35,
-    exterior_leaf_sway: float = 6.0,
+    exterior_leaf_sway: float = 10.0,
     seed: int = 42,
 ) -> None:
     cfg = json.loads((rig_dir / "rig.json").read_text(encoding="utf-8"))
@@ -406,12 +425,12 @@ def composite_loop(
     total_frames = fps * loop_sec
     rng = np.random.default_rng(seed)
 
-    # Precompute grids for horizontal breeze sway
+    # Precompute grids for smooth palm-frond / foliage breeze sway (long 240px bend wavelength)
     ys_idx = np.arange(h, dtype=np.int32)[:, None]
     xs_grid = np.arange(w, dtype=np.int32)
-    row_phase = (np.arange(h, dtype=np.float32) / 68.0) * 2.0 * math.pi
+    row_phase = (np.arange(h, dtype=np.float32) / 240.0) * 2.0 * math.pi
 
-    # [Z=0] Outdoor Backdrop + Night-Grade Darkening + Exterior Foliage Sway Mask
+    # [Z=0] Outdoor Backdrop + Night-Grade Darkening + Exterior Foliage/Silhouette Sway Mask
     backdrop_raw = load_rgb(backdrop_path, (w, h))
     backdrop = grade_exterior_backdrop(backdrop_raw, brightness=exterior_brightness, gamma=exterior_gamma)
     ext_foliage_mask = build_exterior_foliage_mask(backdrop_raw, window_bbox)
@@ -457,13 +476,15 @@ def composite_loop(
     glow_c2 = int(glow_cfg.get("secondary_cycles", 5))
     glow_layer = glow_mask * glow_tint * (255.0 * glow_strength)
 
-    # [Z=1] Exterior Weather, Dark Storm Clouds, Valley Mist & 4-Point Stars
+    # [Z=1] Exterior Weather, 2-Layer Storm/Moonlit Clouds, Valley Mist & 4-Point Stars
     use_rain = weather_fx in ("auto", "rain")
     use_snow = weather_fx == "snow"
     use_stars = weather_fx in ("auto", "clear_stars", "rain", "snow")
 
     storm_clouds = build_storm_cloud_tile(w, h, seed=seed + 10)
-    storm_cloud_color = np.array([12.0, 18.0, 34.0], dtype=np.float32).reshape(1, 1, 3)
+    storm_cloud_color = np.array([10.0, 15.0, 30.0], dtype=np.float32).reshape(1, 1, 3)
+    moonlit_clouds = build_moonlit_cloud_rim_tile(w, h, window_bbox, seed=seed + 12)
+    moonlit_cloud_color = np.array([150.0, 178.0, 215.0], dtype=np.float32).reshape(1, 1, 3)
     valley_mist = build_valley_mist_tile(w, h, window_bbox, seed=seed + 11)
     valley_mist_color = np.array([140.0, 165.0, 198.0], dtype=np.float32).reshape(1, 1, 3)
 
@@ -514,7 +535,7 @@ def composite_loop(
         for f in range(total_frames):
             u = f / total_frames  # exact [0, 1) periodic phase
 
-            # [Z=0] Outdoor Backdrop + Exterior Palm/Tree Breeze Sway
+            # [Z=0] Outdoor Backdrop + Exterior Palm/Tree Silhouette Breeze Sway
             if has_ext_foliage:
                 ext = apply_horizontal_sway(
                     backdrop, ext_foliage_mask, u, exterior_leaf_sway, ys_idx, xs_grid, row_phase, cycles=2.0
@@ -522,14 +543,18 @@ def composite_loop(
             else:
                 ext = backdrop.copy()
 
-            # [Z=1] Dark Rolling Storm Clouds + Drifting Valley Monsoon Mist
+            # [Z=1] 2-Layer Storm + Moonlit Clouds & Drifting Valley Mist
             dx_cloud = int(round(u * w)) % w
             c_roll = np.roll(storm_clouds, shift=dx_cloud, axis=1)
-            ext = ext * (1.0 - c_roll * 0.45) + storm_cloud_color * (c_roll * 0.45)
+            ext = ext * (1.0 - c_roll * 0.58) + storm_cloud_color * (c_roll * 0.58)
+
+            dx_moon_cloud = int(round(u * w * 2)) % w
+            mc_roll = np.roll(moonlit_clouds, shift=dx_moon_cloud, axis=1)
+            ext = ext + (moonlit_cloud_color - ext) * (mc_roll * 0.24)
 
             dx_mist = int(round(-u * w)) % w
             m_roll = np.roll(valley_mist, shift=dx_mist, axis=1)
-            ext = ext + (valley_mist_color - ext) * (m_roll * 0.18)
+            ext = ext + (valley_mist_color - ext) * (m_roll * 0.20)
 
             # [Z=1] 4-Point Diamond Twinkling Stars
             if stars:
@@ -626,7 +651,7 @@ def composite_loop(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Lofi Rig Studio — Layered 2D Seamless Loop Compositor v2")
+    parser = argparse.ArgumentParser(description="Lofi Rig Studio — Layered 2D Seamless Loop Compositor v2.1")
     parser.add_argument("--rig-dir", type=Path, required=True, help="Master Rig directory containing room_fg.png, rig.json, etc.")
     parser.add_argument("--backdrop", type=Path, required=True, help="16:9 exterior backdrop PNG/JPG")
     parser.add_argument("--out", type=Path, required=True, help="Output MP4 path")
@@ -639,7 +664,7 @@ def main() -> None:
     parser.add_argument("--glass-reflection", type=float, default=0.06, help="Window glass sheen opacity")
     parser.add_argument("--exterior-brightness", type=float, default=0.68, help="Night-grade exterior brightness multiplier (1.0 = raw)")
     parser.add_argument("--exterior-gamma", type=float, default=1.35, help="Night-grade exterior gamma curve (1.0 = raw)")
-    parser.add_argument("--exterior-leaf-sway", type=float, default=6.0, help="Exterior palm/tree breeze sway in px (0.0 to disable)")
+    parser.add_argument("--exterior-leaf-sway", type=float, default=10.0, help="Exterior palm/tree breeze sway in px (0.0 to disable)")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
